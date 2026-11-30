@@ -128,6 +128,19 @@ IReadOnlyList<float?> Absorption { get; init; }          // The share of energy 
 bool IsGiven(int band);                                  // Whether the source gives a band
 BandValues ToBandValues();                               // The row as a BandValues, which holds a number in every band, so a row that leaves a band not given is refused
 
+class PublishedReduction                                 // Sound reduction indices by octave band that published measurements give for two walls, each row naming its source, the thickness it was measured at and which bands the source gives
+IReadOnlyList<ReductionRow> Rows { get; }                // The rows, each a wall by the label its source gives it
+ReductionRow? Find(string name);                         // The row of a label, or nothing where the table has none
+
+record ReductionRow                                      // A wall's sound reduction index by octave band as a published measurement gives it
+ReductionRow(string Name, string Source, float Thickness, IReadOnlyList<float?> ReductionIndex);
+string Name { get; init; }                               // The wall, by the label its source gives it
+string Source { get; init; }                             // Where the figures were read, a publication and the place in it
+float Thickness { get; init; }                           // The thickness in meters the figures were measured at
+IReadOnlyList<float?> ReductionIndex { get; init; }      // The decibels the wall holds back in each of the eight bands from 63 to 8,000 Hz, null where the source gives none
+bool IsGiven(int band);                                  // Whether the source gives a band
+BandValues ToBandValues();                               // The row as a BandValues, which holds a number in every band, so a row that leaves a band not given is refused
+
 class MaterialFile                                       // A material as a JSON file of its own beside its pictures, so a folder of materials stands without a glTF to carry them
 string Format = "material/1";                            // The value of the file's format
 string Extension = ".material.json";                     // The extension a material file is named with

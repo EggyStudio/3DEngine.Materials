@@ -187,4 +187,38 @@ public class SoundAndBodyTests
         var complete = new AbsorptionRow("x", "y", [0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f]);
         Assert.Equal(new BandValues([0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f]), complete.ToBandValues());
     }
+
+    // Each row's figures are those its Source names, as the module that asked for them read them.
+    [Fact]
+    public void The_Reduction_Table_Holds_Each_Wall_To_The_Figures_Of_Its_Source()
+    {
+        (string Name, float Thickness, float[] Figures)[] source =
+        [
+            ("gypsum board stud wall, 16 mm type X, 65 mm steel studs at 406 mm, no insulation", 0.097f,
+                [16.0f, 11.2f, 29.4f, 42.8f, 54.5f, 37.1f, 45.5f]),
+            ("concrete block wall, bare 140 mm slotted blocks, no finish", 0.14f, [32f, 28f, 39f, 47f, 55f, 59f, 56f]),
+        ];
+        Assert.Equal(source.Select(row => row.Name), PublishedReduction.Rows.Select(row => row.Name));
+        foreach (var (name, thickness, figures) in source)
+        {
+            var row = PublishedReduction.Find(name)!;
+            Assert.False(string.IsNullOrWhiteSpace(row.Source));
+            Assert.Equal(thickness, row.Thickness);
+            Assert.Equal(BandValues.Count, row.ReductionIndex.Count);
+            Assert.False(row.IsGiven(7));
+            Assert.Equal(figures, row.ReductionIndex.Take(7).Select(decibels => decibels!.Value));
+        }
+        Assert.Contains("IRC-IR-761", PublishedReduction.Rows[0].Source);
+        Assert.Contains("94(5)", PublishedReduction.Rows[1].Source);
+    }
+
+    [Fact]
+    public void A_Reduction_Row_Leaving_A_Band_Not_Given_Is_Refused_As_Values()
+    {
+        Assert.Null(PublishedReduction.Find("glass"));
+        foreach (var row in PublishedReduction.Rows)
+            Assert.Throws<InvalidOperationException>(() => row.ToBandValues());
+        var complete = new ReductionRow("x", "y", 0.1f, [1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f]);
+        Assert.Equal(new BandValues([1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f]), complete.ToBandValues());
+    }
 }

@@ -112,6 +112,17 @@ None yet.
 
 ## Replies
 
+The wall rows of item 5 in the commit carrying this line, `PublishedReduction` and `ReductionRow`,
+two walls whose figures the Acoustics module's session sent with their sources: a gypsum board stud
+wall of two 16 mm type X boards on 65 mm steel studs, 0.097 m thick, from the National Research
+Council Canada's report IRC-IR-761, and a bare 140 mm slotted concrete block wall, 0.14 m thick,
+from Warnock's Table I in the Journal of the Acoustical Society of America 94(5). Each gives the
+bands 63 to 4,000 Hz as the one-third octave at an octave's center, the 8,000 Hz band not given,
+and no density for the block. Both sources are primary tables, so no secondary page is named. The
+figures were read by Acoustics' session and not read again here, which the type's remarks say. Glass, timber and hollow brick have no row, as Acoustics found no free table by
+band. The strict build is clean with 174 tests passing (`dotnet test Materials.Tests`), the test
+for the rows written after them.
+
 Item 5 in the commit carrying this line, `BandValues`, `MaterialSound` and `MaterialBody`, read and
 written as the optional `sound` and `body` parts of the material file, which refuses a part with a
 field missing or unknown. `PublishedAbsorption` holds four absorption rows read from the Sengpiel
