@@ -19,6 +19,14 @@ namespace Materials;
 /// out takes the description's default.
 /// </para>
 /// <para>
+/// <c>sound</c> and <c>body</c> are optional objects, left out where the material says none. A
+/// <c>sound</c> holds <c>absorption</c> and <c>reductionIndex</c> as arrays of eight numbers for
+/// the octave bands from 63 to 8,000 Hz, <c>referenceThickness</c> in meters and
+/// <c>scattering</c>. A <c>body</c> holds <c>density</c>, <c>friction</c>, <c>bounce</c> and
+/// <c>hardness</c>. Each field of a part is given, since no value stands for a surface whose sound
+/// or body is unsaid.
+/// </para>
+/// <para>
 /// A picture's path in the file is relative to the file's folder and joined to it on reading, with
 /// <c>/</c> between the parts as the engine's paths have it, so the folder moves whole.
 /// </para>
@@ -41,7 +49,7 @@ public static class MaterialFile
     private static readonly string[] Fields =
     [
         "format", "baseColor", "metallic", "roughness", "reflectance", "emissive", "emissiveUnit", "normalScale",
-        "occlusionStrength", "diffuseTransmission", "alphaMode", "alphaCutoff", "doubleSided", "pictures",
+        "occlusionStrength", "diffuseTransmission", "alphaMode", "alphaCutoff", "doubleSided", "pictures", "sound", "body",
     ];
 
     /// <summary>Reads a material from its file's text.</summary>
@@ -92,6 +100,8 @@ public static class MaterialFile
                     ? sides.ValueKind is JsonValueKind.True or JsonValueKind.False ? sides.GetBoolean() : throw Fault(path, "gives doubleSided as no true or false")
                     : defaults.DoubleSided,
                 Pictures = root.TryGetProperty("pictures", out var pictures) ? PicturesOf(pictures, folder, path) : [],
+                Sound = root.TryGetProperty("sound", out var sound) ? SoundOf(sound, path) : null,
+                Body = root.TryGetProperty("body", out var body) ? BodyOf(body, path) : null,
             };
 
             if (material.Problems() is { Count: > 0 } problems) throw Fault(path, "breaks a rule. " + string.Join(" ", problems));
@@ -150,11 +160,71 @@ public static class MaterialFile
             }
 
             writer.WriteEndArray();
+            if (material.Sound is { } sound)
+            {
+                writer.WriteStartObject("sound");
+                Numbers(writer, "absorption", sound.Absorption.ToArray());
+                Numbers(writer, "reductionIndex", sound.ReductionIndex.ToArray());
+                writer.WriteNumber("referenceThickness", sound.ReferenceThickness);
+                writer.WriteNumber("scattering", sound.Scattering);
+                writer.WriteEndObject();
+            }
+
+            if (material.Body is { } body)
+            {
+                writer.WriteStartObject("body");
+                writer.WriteNumber("density", body.Density);
+                writer.WriteNumber("friction", body.Friction);
+                writer.WriteNumber("bounce", body.Bounce);
+                writer.WriteNumber("hardness", body.Hardness);
+                writer.WriteEndObject();
+            }
+
             writer.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(stream.ToArray()).ReplaceLineEndings("\n") + "\n";
     }
+
+    private static MaterialSound SoundOf(JsonElement sound, string path)
+    {
+        Exactly(sound, path, "sound", "absorption", "reductionIndex", "referenceThickness", "scattering");
+        try
+        {
+            return new MaterialSound(
+                BandValues.FromElement(sound.GetProperty("absorption"), "the sound's absorption"),
+                BandValues.FromElement(sound.GetProperty("reductionIndex"), "the sound's reductionIndex"),
+                Required(sound, "referenceThickness", "sound", path),
+                Required(sound, "scattering", "sound", path));
+        }
+        catch (InvalidDataException broken)
+        {
+            throw Fault(path, broken.Message.TrimEnd('.'));
+        }
+    }
+
+    private static MaterialBody BodyOf(JsonElement body, string path)
+    {
+        Exactly(body, path, "body", "density", "friction", "bounce", "hardness");
+        return new MaterialBody(
+            Required(body, "density", "body", path), Required(body, "friction", "body", path),
+            Required(body, "bounce", "body", path), Required(body, "hardness", "body", path));
+    }
+
+    // A part's object holds exactly its fields, so a misspelled one is no silent default.
+    private static void Exactly(JsonElement part, string path, string name, params string[] fields)
+    {
+        if (part.ValueKind != JsonValueKind.Object) throw Fault(path, $"gives {name} as no object");
+        foreach (var property in part.EnumerateObject())
+            if (!fields.Contains(property.Name)) throw Fault(path, $"gives {name} a field {property.Name}, where {string.Join(", ", fields)} belong");
+        foreach (var field in fields)
+            if (!part.TryGetProperty(field, out _)) throw Fault(path, $"gives {name} no {field}");
+    }
+
+    private static float Required(JsonElement part, string field, string name, string path) =>
+        part.GetProperty(field) is { ValueKind: JsonValueKind.Number } value && value.TryGetSingle(out var number)
+            ? number
+            : throw Fault(path, $"gives {name}'s {field} as no number");
 
     private static IReadOnlyList<MaterialPicture> PicturesOf(JsonElement pictures, string folder, string path)
     {

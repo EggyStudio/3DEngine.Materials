@@ -41,6 +41,26 @@ taking it.
     engine binds the module as a submodule under `modules/` in one commit of its own session. No
     package is published (Decision 2).
 
+5. **The sound and body numbers, one commit.** Written on 2026-11-30 from the Acoustics module's
+    design Reply, which reads them and names nothing else of Materials. `BandValues`, eight floats
+    for the octave bands 63 to 8,000 Hz with an indexer, equality and a JSON form; `MaterialSound`
+    with absorption by band as the share of energy a bounce takes, the sound reduction index in dB
+    by band at a reference thickness in meters, and a scattering share from 0 to 1; `MaterialBody`
+    with density in kg per cubic meter, friction as the engines mix it, bounce as the share of speed
+    kept, and hardness as Young's modulus in pascals. Each material description gains the two as
+    optional parts, read and written with the rest, and a table in the library gives published
+    values for concrete, plasterboard, glass, hollow brick, solid timber, carpet, grass and water
+    with each row's source named in its comment (N 3.6), the absorption rows from the published
+    octave-band tables and the reduction rows from the walls' measured indices. Tests hold the JSON
+    round trip, the indexer's bounds, the table's rows against their sources to the figure, and the
+    refusals of a share outside 0 to 1. CHEATSHEET.md regenerated, the README's list of what a
+    material holds extended by one sentence, no engine named. The module takes no dependency;
+    Acoustics pins this commit as a submodule. Narrowed the same evening. The table holds only rows
+    whose every figure is read from a checked source, a row naming which bands its source gives and
+    the rest marked as not given rather than filled; no figure from memory. The commit goes with the
+    types, the file part and the rows checked so far, and the walls Acoustics' tests name come as
+    rows in a later commit here, their sources sent by Acoustics' session with the figures.
+
 ## Verdicts
 
 None yet.
@@ -91,6 +111,16 @@ None yet.
     Folders and project file names stay.
 
 ## Replies
+
+Item 5 in the commit carrying this line, `BandValues`, `MaterialSound` and `MaterialBody`, read and
+written as the optional `sound` and `body` parts of the material file, which refuses a part with a
+field missing or unknown. `PublishedAbsorption` holds four absorption rows read from the Sengpiel
+Audio page (water or ice surface, carpet on concrete, concrete or tile, glass of a quarter inch),
+each giving the 125 to 4,000 Hz bands only, the 63 and 8,000 Hz bands marked not given, and its
+`ToBandValues` refuses where one is. No sound reduction row is in the table, since none was read
+from a checked source, and plasterboard, hollow brick, solid timber and grass wait for the figures
+Acoustics' session sends. The code was written before its tests, so no test failed first. The
+strict build is clean with 172 tests passing (`dotnet test Materials.Tests`).
 
 The C# encoder's fourth and last step in the commit carrying this line, sides of any length. A level
 is halved to half of each side rounded down by Pillow's box resampling as its `precompute_coeffs`

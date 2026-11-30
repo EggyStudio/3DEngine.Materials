@@ -61,8 +61,10 @@ AlphaMode AlphaMode { get; init; }                       // How the opacity is r
 float AlphaCutoff { get; init; }                         // The opacity a texel reaches to be drawn under Mask
 bool DoubleSided { get; init; }                          // Whether the surface is seen from behind as well as from the front
 IReadOnlyList<MaterialPicture> Pictures { get; init; }   // The pictures that scale the factors, no role held by two of them
-bool Equals(MaterialDescription? other);                 // Whether two descriptions hold the same factors and the same pictures in the same order
-int GetHashCode();                                       // A hash of the factors and the pictures, alike for descriptions Equals holds the same
+MaterialSound? Sound { get; init; }                      // How the surface treats sound, or nothing where the material says none
+MaterialBody? Body { get; init; }                        // What a body of the material is, or nothing where the material says none
+bool Equals(MaterialDescription? other);                 // Whether two descriptions hold the same factors, the same pictures in the same order and the same sound and body
+int GetHashCode();                                       // A hash of the factors, the pictures, the sound and the body, alike for descriptions Equals holds the same
 (MaterialPicture Picture, int Channel)? PictureOf(PictureRole role);  // The picture that holds a role and the channel the role stands in, or nothing where none does
 IReadOnlyList<string> Problems();                        // Each rule the description breaks, a sentence each, or none
 
@@ -81,6 +83,50 @@ float FromIor(float ior);                                // The reflectance of a
 float ToIor(float reflectance);                          // The index of refraction of a dielectric of a reflectance
 float FromPerceptual(float perceptual);                  // The reflectance of a perceptual reflectance, 0.16 times its square, so 0.5 is 0.04 and 1 is 0.16, a gemstone's
 float ToPerceptual(float reflectance);                   // The perceptual reflectance of a reflectance, the square root of a sixth and a quarter of it
+
+record MaterialSound                                     // How a surface treats sound, the share of energy a bounce takes by octave band, how many decibels a wall of it holds back, and how much of what bounces is scattered
+MaterialSound(BandValues Absorption, BandValues ReductionIndex, float ReferenceThickness, float Scattering);
+BandValues Absorption { get; init; }                     // The share of energy a bounce takes in each band, zero to one
+BandValues ReductionIndex { get; init; }                 // The sound reduction index in decibels in each band, zero or more
+float ReferenceThickness { get; init; }                  // The thickness in meters the reduction index was measured at, above zero
+float Scattering { get; init; }                          // The share of sent-back energy that is scattered, zero to one
+IReadOnlyList<string> Problems();                        // Each rule the sound breaks, a sentence each, or none
+
+record MaterialBody                                      // What a thing made of the surface is as a body, how heavy, how rough, how lively and how stiff
+MaterialBody(float Density, float Friction, float Bounce, float Hardness);
+float Density { get; init; }                             // The mass of a cubic meter in kilograms, above zero
+float Friction { get; init; }                            // The coefficient of friction, zero or more
+float Bounce { get; init; }                              // The share of speed kept on leaving the surface, zero to one
+float Hardness { get; init; }                            // Young's modulus in pascals, above zero
+IReadOnlyList<string> Problems();                        // Each rule the body breaks, a sentence each, or none
+
+struct BandValues                                        // Eight numbers, one for each octave band from 63 to 8,000 Hz, as a sound's absorption or its reduction by a wall is given
+int Count = 8;                                           // How many bands a value holds, eight
+BandValues(ReadOnlySpan<float> values);                  // The numbers of a value, the eight bands in order
+IReadOnlyList<float> Frequencies { get; }                // The center of each band in hertz, 63 up to 8,000
+float this[int band] { get; }                            // The number of a band
+BandValues Uniform(float value);                         // The same number in every band
+float[] ToArray();                                       // The eight numbers as an array, in band order
+bool Equals(BandValues other);                           // Whether two values hold the same eight numbers
+bool Equals(object? obj);                                // Whether another object is a value holding the same eight numbers
+int GetHashCode();                                       // A hash of the eight numbers, alike for values that are equal
+bool operator ==(BandValues left, BandValues right);     // Whether two values hold the same eight numbers
+bool operator !=(BandValues left, BandValues right);     // Whether two values differ in a number
+string ToJson();                                         // The value's JSON form, an array of eight numbers
+BandValues FromJson(string json);                        // Reads a value from its JSON form
+
+class PublishedAbsorption                                // Absorption coefficients by octave band that a published table gives for a few common surfaces, each row naming its source and which bands the source gives
+string Source = "https://sengpielaudio.com/calculator-RT60Coeff.htm";  // The page every row was read from
+IReadOnlyList<AbsorptionRow> Rows { get; }               // The rows, each a surface by the label its source gives it
+AbsorptionRow? Find(string name);                        // The row of a label, or nothing where the table has none
+
+record AbsorptionRow                                     // A surface's absorption by octave band as a published table gives it
+AbsorptionRow(string Name, string Source, IReadOnlyList<float?> Absorption);
+string Name { get; init; }                               // The surface, by the label its source gives
+string Source { get; init; }                             // Where the figures were read, a page's address
+IReadOnlyList<float?> Absorption { get; init; }          // The share of energy a bounce takes in each of the eight bands from 63 to 8,000 Hz, null where the source gives none
+bool IsGiven(int band);                                  // Whether the source gives a band
+BandValues ToBandValues();                               // The row as a BandValues, which holds a number in every band, so a row that leaves a band not given is refused
 
 class MaterialFile                                       // A material as a JSON file of its own beside its pictures, so a folder of materials stands without a glTF to carry them
 string Format = "material/1";                            // The value of the file's format

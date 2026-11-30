@@ -13,6 +13,11 @@ Fourteen spheres lit by one light and a sky, drawn on the CPU by the response in
 dielectric in red above and a metal in gold below, their roughness from 0.08 on the left to 1 on the
 right, so the highlight is seen to widen and fade.
 
+Commits that day
+
+- `eac1f98` The README opens with spheres lit across roughness and metal, drawn on the CPU by the
+  response, and the norm that asks for such a picture comes with it.
+
 ## 2026-11-21
 
 Commits that day

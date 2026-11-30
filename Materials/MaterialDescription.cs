@@ -82,8 +82,15 @@ public sealed record MaterialDescription
     /// <summary>The pictures that scale the factors, no role held by two of them.</summary>
     public IReadOnlyList<MaterialPicture> Pictures { get; init; } = [];
 
+    /// <summary>How the surface treats sound, or nothing where the material says none.</summary>
+    public MaterialSound? Sound { get; init; }
+
+    /// <summary>What a body of the material is, or nothing where the material says none.</summary>
+    public MaterialBody? Body { get; init; }
+
     /// <summary>
-    /// Whether two descriptions hold the same factors and the same pictures in the same order.
+    /// Whether two descriptions hold the same factors, the same pictures in the same order and the
+    /// same sound and body.
     /// </summary>
     /// <param name="other">The other description.</param>
     public bool Equals(MaterialDescription? other) =>
@@ -91,10 +98,11 @@ public sealed record MaterialDescription
         && Reflectance == other.Reflectance && Emissive == other.Emissive && EmissiveUnit == other.EmissiveUnit
         && NormalScale == other.NormalScale && OcclusionStrength == other.OcclusionStrength
         && DiffuseTransmission == other.DiffuseTransmission && AlphaMode == other.AlphaMode
-        && AlphaCutoff == other.AlphaCutoff && DoubleSided == other.DoubleSided && Pictures.SequenceEqual(other.Pictures);
+        && AlphaCutoff == other.AlphaCutoff && DoubleSided == other.DoubleSided && Pictures.SequenceEqual(other.Pictures)
+        && Equals(Sound, other.Sound) && Equals(Body, other.Body);
 
     /// <summary>
-    /// A hash of the factors and the pictures, alike for descriptions
+    /// A hash of the factors, the pictures, the sound and the body, alike for descriptions
     /// <see cref="Equals(MaterialDescription?)"/> holds the same.
     /// </summary>
     public override int GetHashCode()
@@ -113,6 +121,8 @@ public sealed record MaterialDescription
         hash.Add(AlphaCutoff);
         hash.Add(DoubleSided);
         foreach (var picture in Pictures) hash.Add(picture);
+        hash.Add(Sound);
+        hash.Add(Body);
         return hash.ToHashCode();
     }
 
@@ -157,6 +167,9 @@ public sealed record MaterialDescription
             var holding = Pictures.Where(picture => picture.Layout.Holds(role)).Select(picture => picture.Path).ToList();
             if (holding.Count > 1) problems.Add($"{role} is held by {string.Join(" and ", holding)}, where one picture holds a role.");
         }
+
+        if (Sound is not null) problems.AddRange(Sound.Problems());
+        if (Body is not null) problems.AddRange(Body.Problems());
 
         return problems;
     }
