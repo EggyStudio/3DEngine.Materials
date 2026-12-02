@@ -52,22 +52,23 @@ public static class Ktx2Writer
         Encode(rgba, width, height, PictureFormat.Bc7, colorSpace);
 
     /// <summary>
-    /// A picture as a KTX2 file of BC7, of BC5 of its red and green as a normal holds them, or of
-    /// BC4 of its red as a depth does, with all its levels.
+    /// A picture as a KTX2 file of BC7, of BC1 of its opaque color at half BC7's size, of BC5 of
+    /// its red and green as a normal holds them, or of BC4 of its red as a depth does, with all
+    /// its levels.
     /// </summary>
     /// <param name="rgba">The texels, four bytes each, rows from the top.</param>
     /// <param name="width">The width in texels, one or more.</param>
     /// <param name="height">The height in texels, one or more.</param>
-    /// <param name="format">BC7, BC5 or BC4.</param>
-    /// <param name="colorSpace">The color space BC7's file names, sRGB or linear; BC5 and BC4 are
-    /// linear.</param>
+    /// <param name="format">BC7, <see cref="PictureFormat.Bc1Rgb"/>, BC5 or BC4.</param>
+    /// <param name="colorSpace">The color space the file of a color, BC7 or BC1, names, sRGB or
+    /// linear; BC5 and BC4 are linear.</param>
     /// <exception cref="ArgumentException">
-    /// A side is below one, the texels are not its size, or the format is none of the three.
+    /// A side is below one, the texels are not its size, or the format is none of the four.
     /// </exception>
     public static byte[] Encode(byte[] rgba, int width, int height, PictureFormat format, ColorSpace colorSpace)
     {
-        if (format is not (PictureFormat.Bc7 or PictureFormat.Bc5 or PictureFormat.Bc4))
-            throw new ArgumentException($"The writer writes BC7, BC5 and BC4, and {format} was asked for.", nameof(format));
+        if (format is not (PictureFormat.Bc7 or PictureFormat.Bc1Rgb or PictureFormat.Bc5 or PictureFormat.Bc4))
+            throw new ArgumentException($"The writer writes BC7, BC1 without alpha, BC5 and BC4, and {format} was asked for.", nameof(format));
         ArgumentNullException.ThrowIfNull(rgba);
         if (width < 1 || height < 1)
             throw new ArgumentException($"A picture of {width} by {height} has no texels to encode.");
@@ -76,7 +77,7 @@ public static class Ktx2Writer
 
         var levels = Chain(rgba, width, height);
         if (format == PictureFormat.Bc5) MipLevels.Normals(levels);
-        else if (format == PictureFormat.Bc7 && colorSpace == ColorSpace.Srgb) Lit(levels);
+        else if (format is PictureFormat.Bc7 or PictureFormat.Bc1Rgb && colorSpace == ColorSpace.Srgb) Lit(levels);
         return File(levels, width, height, format, colorSpace);
     }
 
@@ -127,6 +128,7 @@ public static class Ktx2Writer
         var blocks = levels.Select(level => Blocks(level.Rgba, level.Width, level.Height, format)).ToList();
         uint vkFormat = format switch
         {
+            PictureFormat.Bc1Rgb => colorSpace == ColorSpace.Srgb ? 132u : 131u,
             PictureFormat.Bc5 => 141u,
             PictureFormat.Bc4 => 139u,
             _ => colorSpace == ColorSpace.Srgb ? 146u : 145u,
@@ -226,6 +228,7 @@ public static class Ktx2Writer
             }
 
             if (format == PictureFormat.Bc7) output.AddRange(Block(texels));
+            else if (format == PictureFormat.Bc1Rgb) output.AddRange(Bc1(texels));
             else
             {
                 output.AddRange(Bc4([.. texels.Select(texel => texel[0])]));
@@ -380,6 +383,167 @@ public static class Ktx2Writer
         var block = new byte[16];
         BinaryPrimitives.WriteUInt128LittleEndian(block, bits);
         return (block, Error(texels, e0, e1, indices));
+    }
+
+    // -- BC1, an opaque color's two 5:6:5 endpoints and a two bit index a texel
+
+    // One block as the script's bc1_block writes it. The endpoints start at the texels farthest
+    // along the block's principal axis, which four rounds of power iteration find in integers, and
+    // are fitted again by least squares from the indices they give, the least error of the start
+    // and two fits kept. A block of one color is written with the color for both endpoints and
+    // every index zero, which no reader takes as a transparent black.
+    private static byte[] Bc1(int[][] texels)
+    {
+        var sums = new long[3];
+        foreach (var texel in texels)
+            for (int c = 0; c < 3; c++) sums[c] += texel[c];
+        var cover = new long[3, 3];
+        for (int c = 0; c < 3; c++)
+        for (int d = 0; d < 3; d++)
+        {
+            long product = 0;
+            foreach (var texel in texels) product += texel[c] * texel[d];
+            cover[c, d] = 16 * product - sums[c] * sums[d];
+        }
+
+        var axis = new long[3];
+        for (int c = 0; c < 3; c++) axis[c] = texels.Max(texel => texel[c]) - texels.Min(texel => texel[c]);
+        for (int round = 0; round < 4; round++)
+        {
+            var step = new long[3];
+            for (int c = 0; c < 3; c++)
+                for (int d = 0; d < 3; d++) step[c] += cover[c, d] * axis[d];
+            long top = step.Max(Math.Abs);
+            if (top == 0) break;
+            int shift = Math.Max(0, 64 - System.Numerics.BitOperations.LeadingZeroCount((ulong)top) - 20);
+            for (int c = 0; c < 3; c++) axis[c] = step[c] >> shift;
+        }
+
+        var along = new long[16];
+        for (int i = 0; i < 16; i++)
+            for (int c = 0; c < 3; c++) along[i] += texels[i][c] * axis[c];
+        int first = 0, last = 0;
+        for (int i = 1; i < 16; i++)
+        {
+            if (along[i] < along[first]) first = i;
+            if (along[i] > along[last]) last = i;
+        }
+
+        int end0 = Bc1Pack(texels[first]), end1 = Bc1Pack(texels[last]);
+        (long Error, int First, int Second, uint Indices)? best = null;
+        for (int round = 0; round < 3; round++)
+        {
+            var fit = Bc1Fit(texels, end0, end1);
+            if (best is null || fit.Error < best.Value.Error) best = fit;
+            var refined = Bc1Refit(texels, fit.Indices);
+            if (refined is null) break;
+            (end0, end1) = refined.Value;
+        }
+
+        var block = new byte[8];
+        BinaryPrimitives.WriteUInt16LittleEndian(block, (ushort)best!.Value.First);
+        BinaryPrimitives.WriteUInt16LittleEndian(block.AsSpan(2), (ushort)best.Value.Second);
+        BinaryPrimitives.WriteUInt32LittleEndian(block.AsSpan(4), best.Value.Indices);
+        return block;
+    }
+
+    // A color's nearest 5:6:5 value.
+    private static int Bc1Pack(int[] color) =>
+        (color[0] * 31 + 127) / 255 << 11 | (color[1] * 63 + 127) / 255 << 5 | (color[2] * 31 + 127) / 255;
+
+    // The four colors, red, green and blue each, of endpoints with the greater first as a reader
+    // decodes them, a third and two thirds of the way from the first to the second between them.
+    private static int[] Bc1Palette(int first, int second)
+    {
+        var palette = new int[12];
+        for (int c = 0; c < 3; c++)
+        {
+            int Expand(int color) => c switch
+            {
+                0 => ((color >> 11) & 31) << 3 | ((color >> 11) & 31) >> 2,
+                1 => ((color >> 5) & 63) << 2 | ((color >> 5) & 63) >> 4,
+                _ => (color & 31) << 3 | (color & 31) >> 2,
+            };
+            int a = Expand(first), b = Expand(second);
+            palette[c] = a;
+            palette[3 + c] = b;
+            palette[6 + c] = (2 * a + b) / 3;
+            palette[9 + c] = (a + 2 * b) / 3;
+        }
+
+        return palette;
+    }
+
+    // The error, the endpoints in the order that gives four colors, and the indices of the texels
+    // nearest each of the palette's, a lower index the nearer where two are equally near.
+    private static (long Error, int First, int Second, uint Indices) Bc1Fit(int[][] texels, int first, int second)
+    {
+        if (first < second) (first, second) = (second, first);
+        var palette = Bc1Palette(first, second);
+        long error = 0;
+        if (first == second)
+        {
+            foreach (var texel in texels)
+                for (int c = 0; c < 3; c++) error += (long)(texel[c] - palette[c]) * (texel[c] - palette[c]);
+            return (error, first, second, 0);
+        }
+
+        uint indices = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            int index = 0;
+            long nearest = long.MaxValue;
+            for (int j = 0; j < 4; j++)
+            {
+                long distance = 0;
+                for (int c = 0; c < 3; c++) distance += (long)(texels[i][c] - palette[j * 3 + c]) * (texels[i][c] - palette[j * 3 + c]);
+                if (distance < nearest) (nearest, index) = (distance, j);
+            }
+
+            error += nearest;
+            indices |= (uint)index << (2 * i);
+        }
+
+        return (error, first, second, indices);
+    }
+
+    // The endpoints by which the indices' places, a third of the way each, come nearest the texels
+    // in the least squares, or null where every texel has the same place.
+    private static (int, int)? Bc1Refit(int[][] texels, uint indices)
+    {
+        ReadOnlySpan<int> along = [0, 3, 1, 2];
+        long a = 0, b = 0, c = 0;
+        var x = new long[3];
+        var y = new long[3];
+        for (int i = 0; i < 16; i++)
+        {
+            int t = along[(int)(indices >> (2 * i)) & 3];
+            a += (3 - t) * (3 - t);
+            b += (3 - t) * t;
+            c += t * t;
+            for (int k = 0; k < 3; k++)
+            {
+                x[k] += 3 * (3 - t) * texels[i][k];
+                y[k] += 3 * t * texels[i][k];
+            }
+        }
+
+        long determinant = a * c - b * b;
+        if (determinant == 0) return null;
+        var ends = new int[2][];
+        for (int end = 0; end < 2; end++)
+        {
+            ends[end] = new int[3];
+            for (int k = 0; k < 3; k++)
+            {
+                long numerator = end == 0 ? x[k] * c - y[k] * b : a * y[k] - b * x[k];
+                long value = Math.DivRem(2 * numerator + determinant, 2 * determinant, out long remainder);
+                if (remainder < 0) value--;
+                ends[end][k] = (int)Math.Clamp(value, 0, 255);
+            }
+        }
+
+        return (Bc1Pack(ends[0]), Bc1Pack(ends[1]));
     }
 
     // -- BC4, and each half of BC5
@@ -973,7 +1137,8 @@ public static class Ktx2Writer
         // one and channel, as the script's data_format gives them.
         var (model, transfer, bytes, samples) = vkFormat switch
         {
-            139u => (131, 1, 8, new (int Offset, int Length, int Channel)[] { (0, 63, 0) }),
+            131u or 132u => (128, vkFormat == 132 ? 2 : 1, 8, new (int Offset, int Length, int Channel)[] { (0, 63, 0) }),
+            139u => (131, 1, 8, [(0, 63, 0)]),
             141u => (132, 1, 16, [(0, 63, 0), (64, 63, 1)]),
             _ => (134, vkFormat == 146 ? 2 : 1, 16, [(0, 127, 0)]),
         };

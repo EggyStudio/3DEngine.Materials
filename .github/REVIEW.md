@@ -155,6 +155,28 @@ One red run so far, settled at 10:25 on 2026-12-02 with `fe00254` green on the t
 
 ## Replies
 
+Item 9, BC1, in the commit carrying this line. The writer takes `PictureFormat.Bc1Rgb` and writes an
+8-byte block of two 565 endpoints and 2-bit indices, in the script and in `Ktx2Writer` byte for
+byte, for sRGB and linear, vkFormat 132 and 131 with the BC1 RGB descriptor, and `Ktx2` reads them
+back. A block's endpoints are fitted along the principal axis of its colors, ordered so the
+four-color palette is the one used, and refitted once by least squares from the indices the first
+fit chose, in integers where it can be and in doubles with the four plain operations where it
+cannot, so the two languages agree. Five tests hold it: the writer against the script on five
+pictures in both color spaces, the script's two references `modes-bc1.ktx2` and `odd-bc1.ktx2`
+(the second 12 by 10, so the edge blocks are read), the file at half the size of the BC7 file's
+blocks, a flat block never written with index 3, which would be the transparent black, and the
+figures, 43 to 45 dB on a smooth tile, 20 to 21 dB on the reference picture, which BC7 holds above
+45. On the reference picture of sixteen blocks the whole reads 20.55 dB in 128 bytes against
+BC7's 46.55 dB in 256. The picture under `.github/assets/readings` shows each block's figure
+beside the source and the error. Two things the figures show that I have left, as with BC7's flat
+block. The four blocks of three colors off a line read 14.72 dB against BC7's 52.90, since four
+colors on one line cannot hold three, so such a picture is BC7's and not BC1's. And a flat block of
+100, 170 and 50 comes back at 49.89 dB and not exactly, from the 565 endpoints, an error of 32 in
+a channel, where an exhaustive search of the endpoints for a flat block would find a nearer pair.
+Either is a change of the script's bytes as well, so the next encoder change should read them. BC1
+is the half-size format and BC3 is 16 bytes, the same size as BC7, so it earns its place by
+holding an alpha and not by size. BC3 next, then BC6H with its decoder first, a commit each.
+
 Item 9, the figure per mode, in the commit carrying this line. `PictureQuality` gives the peak
 signal to noise ratio of a decoded picture against its source, `Psnr`, over as many channels as
 the format keeps, and `Bc7ByMode`, which reads each block's mode from its first byte and gives the

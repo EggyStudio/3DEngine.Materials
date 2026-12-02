@@ -67,6 +67,13 @@ over, so mode 1 holds the three-color blocks, mode 6 the gradients and the empty
 the cut edge, with the figure of the blocks of each mode against the source, 54.15, 55.40 and 41.60
 dB, and of the whole picture, 47.05 dB.
 
+![](.github/assets/readings/2026-12-02-item-9-bc1.webp)
+The reference picture of sixteen blocks on a white ground, its source, its decode from the writer's
+BC1 with each block outlined and labeled with its figure and the error of each texel in gray, 48
+times over, so the three-color blocks fall to 14.72 dB where four colors on one line cannot hold
+them, the gradients keep 41.68 to 45.12 dB, the cut edge 27.45 to 29.45 dB and a flat block 49.89
+dB, and the whole picture reads 20.55 dB in 128 bytes against BC7's 46.55 dB in 256.
+
 ## 2026-11-22
 
 ![](.github/assets/readings/2026-11-22-item-4-spheres.webp)

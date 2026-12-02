@@ -9,7 +9,8 @@ folder, names, by the recipe the manifest gives each entry.
     scripts/textures.py --sample DIR                # write an entry of no source, for the tests
     scripts/textures.py --repeat FILE DX DY         # the shift near DX, DY where a scan repeats
     scripts/textures.py --encode RGBA W H OUT       # a raw picture as BC7 with its levels, as it is
-                                                    # (--format bc5 or bc4 for red and green or red)
+                                                    # (--format bc1 for opaque color, bc5 for red
+                                                    # and green, bc4 for red)
 
 An entry is three KTX2 files with their mipmaps, and a fourth for a bark, each level's blocks kept
 as they are with no supercompression, so a reader on .NET alone and a GPU take them with no step
@@ -67,7 +68,8 @@ fitted again by least squares, a block opaque throughout keeping its shared bits
 decodes to 255, mode 1 for an opaque block mode 6 holds worse than MODE1_ABOVE and mode 7 for a
 block with alpha mode 6 holds worse than MODE7_ABOVE, each of two subsets of the partition whose
 colors lie nearest the lines through them, which a block of three colors, two gradients or a leaf's
-cut edge needs, and BC4 twice for BC5, so the build needs Python 3 and Pillow and nothing else. The
+cut edge needs, BC4 twice for BC5, and for BC1 two 5:6:5 endpoints along the block's principal axis
+fitted again by least squares, so the build needs Python 3 and Pillow and nothing else. The
 encoding is the one function encode() below, so another format is a second branch of it.
 
 A source is a folder under the folder --sources names, the repository's root that holds the
@@ -89,12 +91,15 @@ import sys
 from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageMath, ImageStat
 
 # Vulkan's numbers for the formats, which a KTX2 file names its texels by.
+BC1_RGB_UNORM = 131
+BC1_RGB_SRGB = 132
 BC4_UNORM = 139
 BC5_UNORM = 141
 BC7_UNORM = 145
 BC7_SRGB = 146
 
 # The Khronos data format descriptor's color models and transfer functions for them.
+MODEL_BC1A = 128
 MODEL_BC4 = 131
 MODEL_BC5 = 132
 MODEL_BC7 = 134
@@ -165,7 +170,7 @@ def main():
     parser.add_argument("--encode", nargs=4, metavar=("RGBA", "WIDTH", "HEIGHT", "OUT"), help="write a raw picture, four bytes a texel, as a KTX2 file of BC7 with its levels, neither bled nor cut")
     parser.add_argument("--linear", action="store_true", help="name the --encode file's color space linear rather than sRGB")
     parser.add_argument("--normal", metavar="RGBA", help="a normal map of the --encode picture's size, raw as it is, whose levels' slope variance widens the --linear picture's roughness in green, as a surface's does")
-    parser.add_argument("--format", choices=("bc7", "bc5", "bc4"), default="bc7", help="the --encode file's format, BC7, BC5 of red and green, or BC4 of red")
+    parser.add_argument("--format", choices=("bc7", "bc1", "bc5", "bc4"), default="bc7", help="the --encode file's format, BC7, BC1 of opaque color, BC5 of red and green, or BC4 of red")
     arguments = parser.parse_args()
 
     if arguments.sample:
@@ -180,6 +185,9 @@ def main():
         if arguments.format == "bc4":
             levels = mip_chain(image.getchannel("R"), bled=False)
             data = ktx2(BC4_UNORM, levels, [bc4(level) for level in levels])
+        elif arguments.format == "bc1":
+            levels = mip_chain(image, bled=False, srgb=not arguments.linear)
+            data = ktx2(BC1_RGB_UNORM if arguments.linear else BC1_RGB_SRGB, levels, [bc1(level) for level in levels])
         elif arguments.format == "bc5":
             levels, _ = normal_levels(image)
             data = ktx2(BC5_UNORM, levels, [bc5(level) for level in levels])
@@ -1606,6 +1614,126 @@ def bc5(image):
     return bytes(out)
 
 
+def bc1(image):
+    """The image's color in BC1, an opaque color at half the size of BC7, each block's four colors
+    two 5:6:5 endpoints and the two a third of the way between."""
+    out = bytearray()
+    for block in texel_blocks(image.convert("RGB"), 3):
+        out += bc1_block(block)
+    return bytes(out)
+
+
+def bc1_block(texels):
+    """
+    One block's endpoints and indices. The endpoints start at the texels farthest along the block's
+    principal axis, found by four rounds of power iteration in integers so the C# port gets the
+    same axis, and are fitted again by least squares from the indices they give, the least error of
+    the start and two fits kept. A block whose endpoints are one color is written with that color
+    for both and every index zero, which no reader takes as a transparent black.
+    """
+    sums = [sum(texel[c] for texel in texels) for c in range(3)]
+    cover = [[16 * sum(texel[c] * texel[d] for texel in texels) - sums[c] * sums[d] for d in range(3)] for c in range(3)]
+    axis = [max(texel[c] for texel in texels) - min(texel[c] for texel in texels) for c in range(3)]
+    for _ in range(4):
+        step = [sum(cover[c][d] * axis[d] for d in range(3)) for c in range(3)]
+        top = max(abs(value) for value in step)
+        if top == 0:
+            break
+        shift = max(0, top.bit_length() - 20)
+        axis = [value >> shift for value in step]
+
+    along = [sum(texel[c] * axis[c] for c in range(3)) for texel in texels]
+    first = min(range(16), key=lambda i: (along[i], i))
+    last = max(range(16), key=lambda i: (along[i], -i))
+    ends = (bc1_pack(texels[first]), bc1_pack(texels[last]))
+
+    best = None
+    for _ in range(3):
+        fit = bc1_fit(texels, *ends)
+        if best is None or fit[0] < best[0]:
+            best = fit
+        refined = bc1_refit(texels, fit[3])
+        if refined is None:
+            break
+        ends = refined
+    _, first, second, indices = best
+    return struct.pack("<HHI", first, second, indices)
+
+
+def bc1_pack(color):
+    """A color's nearest 5:6:5 value."""
+    return ((color[0] * 31 + 127) // 255) << 11 | ((color[1] * 63 + 127) // 255) << 5 | (color[2] * 31 + 127) // 255
+
+
+def bc1_expand(value):
+    red, green, blue = value >> 11 & 31, value >> 5 & 63, value & 31
+    return (red << 3 | red >> 2, green << 2 | green >> 4, blue << 3 | blue >> 2)
+
+
+def bc1_palette(first, second):
+    """The four colors a block's endpoints give, the third and fourth a third and two thirds of the
+    way to the second where the first is the greater, as a reader decodes it, and the middle and
+    black where it is not."""
+    a, b = bc1_expand(first), bc1_expand(second)
+    if first > second:
+        return [a, b, tuple((2 * x + y) // 3 for x, y in zip(a, b)), tuple((x + 2 * y) // 3 for x, y in zip(a, b))]
+    return [a, b, tuple((x + y) // 2 for x, y in zip(a, b)), (0, 0, 0)]
+
+
+def bc1_fit(texels, first, second):
+    """The error, the endpoints in the order that gives four colors and the indices of the texels
+    nearest each of the palette's, a lower index the nearer where two are equally near."""
+    if first < second:
+        first, second = second, first
+    palette = bc1_palette(first, second)
+    if first == second:
+        return sum((a - b) ** 2 for texel in texels for a, b in zip(texel, palette[0])), first, second, 0
+    error = 0
+    indices = 0
+    for i, texel in enumerate(texels):
+        distances = [sum((a - b) ** 2 for a, b in zip(texel, color)) for color in palette]
+        index = min(range(4), key=lambda j: (distances[j], j))
+        error += distances[index]
+        indices |= index << (2 * i)
+    return error, first, second, indices
+
+
+def bc1_refit(texels, indices):
+    """The endpoints by which the indices' places, a third of the way each, come nearest the
+    texels in the least squares, or None where every texel has the same place."""
+    along = [0, 3, 1, 2]
+    a = b = c = 0
+    x = [0, 0, 0]
+    y = [0, 0, 0]
+    for i, texel in enumerate(texels):
+        t = along[indices >> (2 * i) & 3]
+        a += (3 - t) * (3 - t)
+        b += (3 - t) * t
+        c += t * t
+        for k in range(3):
+            x[k] += 3 * (3 - t) * texel[k]
+            y[k] += 3 * t * texel[k]
+    determinant = a * c - b * b
+    if determinant == 0:
+        return None
+    ends = []
+    for numerators in ([x[k] * c - y[k] * b for k in range(3)], [a * y[k] - b * x[k] for k in range(3)]):
+        ends.append(bc1_pack([min(255, max(0, (2 * value + determinant) // (2 * determinant))) for value in numerators]))
+    return ends[0], ends[1]
+
+
+def psnr_bc1(image, blocks):
+    total = 0
+    count = 0
+    for at, texels in enumerate(texel_blocks(image.convert("RGB"), 3)):
+        first, second, indices = struct.unpack("<HHI", blocks[8 * at:8 * at + 8])
+        palette = bc1_palette(first, second)
+        for i, texel in enumerate(texels):
+            total += sum((a - b) ** 2 for a, b in zip(texel, palette[indices >> (2 * i) & 3]))
+            count += 3
+    return psnr(total, count)
+
+
 def bc4(image):
     """The image's one channel in BC4."""
     out = bytearray()
@@ -1792,7 +1920,10 @@ def ktx2(format, levels, blocks):
 def data_format(format):
     """The data format descriptor of a block format, its total size first and its one basic
     block."""
-    if format == BC4_UNORM:
+    if format in (BC1_RGB_UNORM, BC1_RGB_SRGB):
+        model, transfer = MODEL_BC1A, TRANSFER_SRGB if format == BC1_RGB_SRGB else TRANSFER_LINEAR
+        samples = [(0, 63, 0)]
+    elif format == BC4_UNORM:
         model, transfer = MODEL_BC4, TRANSFER_LINEAR
         samples = [(0, 63, 0)]
     elif format == BC5_UNORM:
@@ -1805,7 +1936,7 @@ def data_format(format):
     block = struct.pack("<II", 0, 2 | block_size << 16)
     block += struct.pack("<4B", model, 1, transfer, 0)
     block += struct.pack("<4B", 3, 3, 0, 0)
-    block += struct.pack("<8B", 8 if format == BC4_UNORM else 16, 0, 0, 0, 0, 0, 0, 0)
+    block += struct.pack("<8B", 8 if format in (BC1_RGB_UNORM, BC1_RGB_SRGB, BC4_UNORM) else 16, 0, 0, 0, 0, 0, 0, 0)
     for offset, length, channel in samples:
         block += struct.pack("<HBB4BII", offset, length, channel, 0, 0, 0, 0, 0, 0xFFFFFFFF)
     return struct.pack("<I", 4 + len(block)) + block

@@ -84,6 +84,77 @@ public class Ktx2WriterTests
         }
     }
 
+    [Fact]
+    public void The_Writer_Writes_The_Scripts_Bytes_In_Bc1_In_Both_Color_Spaces()
+    {
+        // BC1 of the picture's color, sRGB with levels that are halves of light, and linear on
+        // sides that halve unevenly.
+        var modes = File.ReadAllBytes(Path.Combine(Reference, "source", "modes.rgba"));
+        var written = Ktx2Writer.Encode(modes, 16, 16, PictureFormat.Bc1Rgb, ColorSpace.Srgb);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "modes-bc1.ktx2")), written);
+        var read = Ktx2.Read(written);
+        Assert.Equal((PictureFormat.Bc1Rgb, ColorSpace.Srgb, 5), (read.Format, read.ColorSpace, read.Levels.Count));
+
+        var odd = File.ReadAllBytes(Path.Combine(Reference, "source", "odd.rgba"));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "odd-bc1.ktx2")), Ktx2Writer.Encode(odd, 12, 10, PictureFormat.Bc1Rgb, ColorSpace.Linear));
+    }
+
+    [NeedsPillowFact]
+    public void The_Scripts_Bc1_Writes_Its_References()
+    {
+        var folder = Directory.CreateTempSubdirectory("materials-bc1-");
+        try
+        {
+            var modes = Path.Combine(folder.FullName, "modes.ktx2");
+            Programs.Script("textures.py", "--encode", Path.Combine(Reference, "source", "modes.rgba"), "16", "16", modes, "--format", "bc1");
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "modes-bc1.ktx2")), File.ReadAllBytes(modes));
+            var odd = Path.Combine(folder.FullName, "odd.ktx2");
+            Programs.Script("textures.py", "--encode", Path.Combine(Reference, "source", "odd.rgba"), "12", "10", odd, "--format", "bc1", "--linear");
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "odd-bc1.ktx2")), File.ReadAllBytes(odd));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_Bc1_File_Is_Half_The_Size_Of_A_Bc7_Files_Blocks()
+    {
+        var modes = File.ReadAllBytes(Path.Combine(Reference, "source", "modes.rgba"));
+        var bc7 = Ktx2.Read(Ktx2Writer.Encode(modes, 16, 16, ColorSpace.Srgb));
+        var bc1 = Ktx2.Read(Ktx2Writer.Encode(modes, 16, 16, PictureFormat.Bc1Rgb, ColorSpace.Srgb));
+        for (int level = 0; level < bc7.Levels.Count; level++)
+            Assert.Equal(bc7.Levels[level].Length, 2 * bc1.Levels[level].Length);
+    }
+
+    [Fact]
+    public void A_Block_Of_One_Color_Is_Written_With_Index_Zero_And_Never_The_Transparent_Black()
+    {
+        // The fourth color of a block whose endpoints are one is transparent black in BC1 with
+        // alpha, so every index is zero and the block decodes to the endpoint.
+        byte[] picture = [.. Enumerable.Repeat<byte>(0, 16).SelectMany(_ => new byte[] { 0, 0, 0, 255 })];
+        var read = Ktx2.Read(Ktx2Writer.Encode(picture, 4, 4, PictureFormat.Bc1Rgb, ColorSpace.Linear));
+        Assert.Equal(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 }, read.Levels[0]);
+    }
+
+    [Fact]
+    public void Bc1_Holds_A_Smooth_Tile_Near_44_Decibels_And_A_Block_Of_Three_Colors_Off_A_Line_Is_Its_Limit()
+    {
+        // The tile whose color runs along x alone lies near one line a block, which two endpoints
+        // hold. Three colors a block that are not on a line, the first four blocks of the modes
+        // picture, cannot be held by four colors on one.
+        var tile = Tile();
+        var smooth = Ktx2.Read(Ktx2Writer.Encode(tile, 16, 16, PictureFormat.Bc1Rgb, ColorSpace.Linear)).Decode(0);
+        Assert.InRange(PictureQuality.Psnr(tile, smooth, 3), 43.0, 45.0);
+
+        var modes = File.ReadAllBytes(Path.Combine(Reference, "source", "modes.rgba"));
+        var read = Ktx2.Read(Ktx2Writer.Encode(modes, 16, 16, PictureFormat.Bc1Rgb, ColorSpace.Srgb)).Decode(0);
+        Assert.InRange(PictureQuality.Psnr(modes, read, 3), 20.0, 21.0);
+        var bc7 = Ktx2.Read(Ktx2Writer.Encode(modes, 16, 16, ColorSpace.Srgb)).Decode(0);
+        Assert.True(PictureQuality.Psnr(modes, bc7, 3) > 45.0);
+    }
+
     [NeedsPillowFact]
     public void The_Script_Writes_The_Reference_From_Its_Source()
     {
