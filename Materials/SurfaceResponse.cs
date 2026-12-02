@@ -16,9 +16,9 @@ namespace Materials;
 /// </para>
 /// <para>
 /// A dielectric's reflectance at normal incidence is the material's,
-/// <see cref="MaterialDescription.Reflectance"/>, in <see cref="F0"/>, the form any shading model
-/// reads. <see cref="HitForm.Lobe"/> holds it at <see cref="Reflectance.Dielectric"/> for every
-/// material, the one value both forms agree on.
+/// <see cref="MaterialDescription.Reflectance"/>, in <see cref="F0(Vector3, float, float)"/>, the
+/// form any shading model reads. <see cref="HitForm.Lobe"/> holds it at
+/// <see cref="Reflectance.Dielectric"/> for every material, the one value both forms agree on.
 /// </para>
 /// </remarks>
 public static class SurfaceResponse
