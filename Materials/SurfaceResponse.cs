@@ -227,6 +227,72 @@ public static class SurfaceResponse
         Vector3.One + f0 * (1f / MathF.Max(DirectionalAlbedo(roughness, nv), 1e-4f) - 1f);
 
     /// <summary>
+    /// The reflectance at normal incidence of a clear coat, that of a dielectric of index 1.5,
+    /// which <c>KHR_materials_clearcoat</c> fixes rather than reading from the material.
+    /// </summary>
+    public const float ClearcoatReflectance = 0.04f;
+
+    /// <summary>
+    /// The share of the light that the clear coat takes from what lies under it, the coat's factor
+    /// times its Fresnel, so the layers below keep one less this.
+    /// </summary>
+    /// <remarks>
+    /// The extension mixes the material and the coat's lobe by this weight, so the base's diffuse,
+    /// its specular and its emission are all multiplied by one less it. It reads the cosine at the
+    /// coat's normal, the half way's for a lamp, where the Fresnel is that of the facet that
+    /// reflects the light, and the way to the eye's for light from all around, where the lobe is
+    /// taken whole.
+    /// </remarks>
+    /// <param name="clearcoat">How much of the coat covers the surface, from zero to one.</param>
+    /// <param name="cosine">The cosine between the way to the eye and the half way, or the normal
+    /// for light from all around.</param>
+    public static float ClearcoatWeight(float clearcoat, float cosine) =>
+        clearcoat * Fresnel(ClearcoatReflectance, 1f, MathF.Abs(cosine));
+
+    /// <summary>
+    /// The clear coat's specular lobe of a lamp, GGX's distribution times Smith's visibility at the
+    /// coat's own roughness, with no Fresnel, which <see cref="ClearcoatWeight"/> carries.
+    /// </summary>
+    /// <param name="clearcoatRoughness">The coat's perceptual roughness.</param>
+    /// <param name="nv">The cosine between the coat's normal and the way to the eye.</param>
+    /// <param name="nl">The cosine between the coat's normal and the way to the light.</param>
+    /// <param name="nh">The cosine between the coat's normal and the half way.</param>
+    /// <param name="floor">The least roughness the response takes, as in
+    /// <see cref="Alpha"/>.</param>
+    public static float ClearcoatLobe(float clearcoatRoughness, float nv, float nl, float nh, float floor = 0f)
+    {
+        var alpha = Alpha(clearcoatRoughness, floor);
+        return Distribution(nh, alpha) * Visibility(nv, nl, alpha);
+    }
+
+    /// <summary>
+    /// What a clear coat does to the light from all around, the share the layers below keep and the
+    /// share the coat sends back whole to the eye.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The coat's lobe has no Fresnel of its own, so what it sends back of the light it takes is
+    /// the lobe's integral with a Fresnel of one, which is the integrated split sum's scale and
+    /// bias together, <see cref="DirectionalAlbedo"/>. The coat sends back its weight times that,
+    /// and the layers below keep one less the weight, so a white surface under a coat sends back
+    /// at most the light it is given, the coat's own single bounce loss aside.
+    /// </para>
+    /// <para>
+    /// The coat's normal is the base's, since the extension's normal texture for the coat is not
+    /// held, and the light the coat sends down and back up from the base, its second pass through
+    /// the coat, is not followed, as the extension does not follow it.
+    /// </para>
+    /// </remarks>
+    /// <param name="clearcoat">How much of the coat covers the surface, from zero to one.</param>
+    /// <param name="clearcoatRoughness">The coat's perceptual roughness.</param>
+    /// <param name="nv">The cosine between the normal and the way to the eye.</param>
+    public static (float Below, float Coat) ClearcoatShares(float clearcoat, float clearcoatRoughness, float nv)
+    {
+        var weight = ClearcoatWeight(clearcoat, nv);
+        return (1f - weight, weight * DirectionalAlbedo(clearcoatRoughness, nv));
+    }
+
+    /// <summary>
     /// The weights a probe's ray gives a surface it meets in a form, the diffuse color that takes
     /// the light from all around and the glossy share that takes the light along the mirror way.
     /// </summary>
@@ -246,7 +312,19 @@ public static class SurfaceResponse
     /// <see cref="EnergyCompensation"/> and read from the integrated split sum, so that a white
     /// surface keeps all of the light. It is on unless given as off, which reads the weights as a
     /// single bounce, from Karis's fit with no compensation, so they can be set against it.</param>
-    public static (Vector3 Diffuse, Vector3 Glossy) HitShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true)
+    /// <param name="clearcoat">How much of a clear coat covers the surface, none as given by
+    /// default. The coat multiplies both weights by what <see cref="ClearcoatShares"/> leaves the
+    /// layers below and adds its own share to the glossy one, white.</param>
+    /// <param name="clearcoatRoughness">The coat's perceptual roughness.</param>
+    public static (Vector3 Diffuse, Vector3 Glossy) HitShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f)
+    {
+        var (diffuse, glossy) = BaseShares(form, paint, metallic, roughness, reflectance, nv, multipleScattering);
+        if (clearcoat <= 0f) return (diffuse, glossy);
+        var (below, coat) = ClearcoatShares(clearcoat, clearcoatRoughness, nv);
+        return (diffuse * below, glossy * below + new Vector3(coat));
+    }
+
+    private static (Vector3 Diffuse, Vector3 Glossy) BaseShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering)
     {
         var (scale, bias) = multipleScattering ? Tabulated(roughness, nv) : SplitSum(roughness, nv);
         if (form == HitForm.Lobe)

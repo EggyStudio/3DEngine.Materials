@@ -23,10 +23,16 @@ whole picture of the sphere.
 ![](.github/assets/readings/2026-12-02-item-7-spheres.webp)
 A sphere in each of three rows and three columns, a navy and cream checker with flat normals above,
 a red with a map of bumps in the middle and the checker with the bumps below, drawn at a distance
-where a texel is a quarter of a pixel, the supersampled render on the left, the levels the box on
+where a pixel covers about 3.7 texels, the supersampled render on the left, the levels the box on
 the stored bytes made in the middle and the levels made of what the texels mean on the right, the
 difference to the supersampled one in linear light under each, 0.0957 to 0.0086, 0.0310 to 0.0241
 and 0.0901 to 0.0314.
+
+![](.github/assets/readings/2026-12-02-item-8-clearcoat.webp)
+A red dielectric of roughness 0.6 above and a gold metal of roughness 0.8 below, each bare on the
+left and under a clear coat of one to the right, the coat's roughness 0.03, 0.1, 0.2, 0.35, 0.55 and
+0.8, lit by one light and a sky, so the coat's highlight is small and sharp over the dull base and
+widens and fades as the coat roughens until it is lost in the base's own.
 
 ## 2026-11-22
 

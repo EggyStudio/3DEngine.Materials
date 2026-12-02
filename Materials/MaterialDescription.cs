@@ -68,6 +68,22 @@ public sealed record MaterialDescription
     /// </summary>
     public float DiffuseTransmission { get; init; }
 
+    /// <summary>
+    /// How much of a clear coat covers the surface, from zero for none to one for all of it, as
+    /// glTF's <c>KHR_materials_clearcoat</c> names it.
+    /// </summary>
+    /// <remarks>
+    /// The coat is a thin dielectric of index 1.5 over the whole surface, so the extension fixes
+    /// its reflectance rather than leaving it to <see cref="Reflectance"/>.
+    /// </remarks>
+    public float Clearcoat { get; init; }
+
+    /// <summary>
+    /// The perceptual roughness of the clear coat, from zero to one, its square the coat's GGX
+    /// alpha.
+    /// </summary>
+    public float ClearcoatRoughness { get; init; }
+
     /// <summary>How the opacity is read.</summary>
     public AlphaMode AlphaMode { get; init; } = AlphaMode.Opaque;
 
@@ -97,7 +113,8 @@ public sealed record MaterialDescription
         other is not null && BaseColor == other.BaseColor && Metallic == other.Metallic && Roughness == other.Roughness
         && Reflectance == other.Reflectance && Emissive == other.Emissive && EmissiveUnit == other.EmissiveUnit
         && NormalScale == other.NormalScale && OcclusionStrength == other.OcclusionStrength
-        && DiffuseTransmission == other.DiffuseTransmission && AlphaMode == other.AlphaMode
+        && DiffuseTransmission == other.DiffuseTransmission && Clearcoat == other.Clearcoat
+        && ClearcoatRoughness == other.ClearcoatRoughness && AlphaMode == other.AlphaMode
         && AlphaCutoff == other.AlphaCutoff && DoubleSided == other.DoubleSided && Pictures.SequenceEqual(other.Pictures)
         && Equals(Sound, other.Sound) && Equals(Body, other.Body);
 
@@ -117,6 +134,8 @@ public sealed record MaterialDescription
         hash.Add(NormalScale);
         hash.Add(OcclusionStrength);
         hash.Add(DiffuseTransmission);
+        hash.Add(Clearcoat);
+        hash.Add(ClearcoatRoughness);
         hash.Add(AlphaMode);
         hash.Add(AlphaCutoff);
         hash.Add(DoubleSided);
@@ -157,6 +176,8 @@ public sealed record MaterialDescription
         Within(nameof(Reflectance), Reflectance, 0, 0.999f);
         Within(nameof(OcclusionStrength), OcclusionStrength, 0, 1);
         Within(nameof(DiffuseTransmission), DiffuseTransmission, 0, 1);
+        Within(nameof(Clearcoat), Clearcoat, 0, 1);
+        Within(nameof(ClearcoatRoughness), ClearcoatRoughness, 0, 1);
         Within(nameof(AlphaCutoff), AlphaCutoff, 0, 1);
         if (!(Emissive.X >= 0 && Emissive.Y >= 0 && Emissive.Z >= 0 && float.IsFinite(Emissive.X + Emissive.Y + Emissive.Z)))
             problems.Add($"Emissive is {Emissive}, where a light of zero or more in each channel belongs.");

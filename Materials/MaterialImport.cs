@@ -13,7 +13,9 @@ namespace Materials;
 /// which differ from a description of nothing's. The emitted light is glTF's emissive factor times
 /// <c>KHR_materials_emissive_strength</c>, kept as <see cref="EmissiveUnit.Unitless"/>, the
 /// reflectance comes from <c>KHR_materials_ior</c>, and the diffuse transmission and its texture's
-/// alpha from <c>KHR_materials_diffuse_transmission</c>.
+/// alpha from <c>KHR_materials_diffuse_transmission</c>. <c>KHR_materials_clearcoat</c> gives the
+/// coat's factor and roughness and their textures' red and green, while its normal texture is not
+/// held, so a coat reads as smooth over the base's bumps and not over its own.
 /// </para>
 /// <para>
 /// A texture's image is a picture at its URI joined to the file's folder, unescaped. Two roles of
@@ -78,6 +80,7 @@ public static class MaterialImport
         var iorExtension = Extension(extensions, "KHR_materials_ior");
         var ior = Number(iorExtension, "ior", 1.5f, Where);
         var transmission = Extension(extensions, "KHR_materials_diffuse_transmission");
+        var coat = Extension(extensions, "KHR_materials_clearcoat");
 
         var roles = new List<(string Path, PictureLayout Layout)>();
         void Take(JsonElement owner, string property, PictureLayout layout)
@@ -91,6 +94,8 @@ public static class MaterialImport
         Take(material, "occlusionTexture", PictureLayout.Occlusion);
         Take(material, "emissiveTexture", PictureLayout.Emissive);
         Take(transmission, "diffuseTransmissionTexture", new PictureLayout(null, null, null, PictureRole.DiffuseTransmission));
+        Take(coat, "clearcoatTexture", new PictureLayout(PictureRole.Clearcoat, null, null, null));
+        Take(coat, "clearcoatRoughnessTexture", new PictureLayout(null, PictureRole.ClearcoatRoughness, null, null));
 
         var alpha = material.TryGetProperty("alphaMode", out var mode) ? mode.GetString() : "OPAQUE";
         var description = new MaterialDescription
@@ -108,6 +113,8 @@ public static class MaterialImport
             NormalScale = Number(Object(material, "normalTexture"), "scale", 1f, Where),
             OcclusionStrength = Number(Object(material, "occlusionTexture"), "strength", 1f, Where),
             DiffuseTransmission = Number(transmission, "diffuseTransmissionFactor", 0f, Where),
+            Clearcoat = Number(coat, "clearcoatFactor", 0f, Where),
+            ClearcoatRoughness = Number(coat, "clearcoatRoughnessFactor", 0f, Where),
             AlphaMode = alpha switch
             {
                 "OPAQUE" => AlphaMode.Opaque,

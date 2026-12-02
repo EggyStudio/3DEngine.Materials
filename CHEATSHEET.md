@@ -21,6 +21,8 @@ Metallic = 7,                                            // How metal the surfac
 DiffuseTransmission = 8,                                 // The share of light let through the surface and scattered, as glTF's KHR_materials_diffuse_transmission names it, a leaf's translucency
 Emissive = 9,                                            // The light the surface emits, its color and strength, sRGB
 Depth = 10,                                              // The depth below the surface for parallax occlusion, one for the deepest, a depth rather than a height
+Clearcoat = 11,                                          // How much of a clear coat covers the surface, one for all of it, as glTF's KHR_materials_clearcoat names it, linear
+ClearcoatRoughness = 12,                                 // The perceptual roughness of the clear coat, its square the coat's GGX alpha, linear
 
 record PictureLayout                                     // What each of a picture's four channels holds, red, green, blue and alpha, nothing where one holds nothing, and the color space it is read in
 PictureLayout(PictureRole? r, PictureRole? g, PictureRole? b, PictureRole? a);  // A layout of the four channels' roles
@@ -57,6 +59,8 @@ EmissiveUnit EmissiveUnit { get; init; }                 // What Emissive is mea
 float NormalScale { get; init; }                         // How far the normal map tilts the surface, glTF's scale, one as the map gives it
 float OcclusionStrength { get; init; }                   // How much the occlusion map darkens the light from all around, from zero for none to one for all it says
 float DiffuseTransmission { get; init; }                 // The share of light let through the surface and scattered, from zero to one, as glTF's KHR_materials_diffuse_transmission names it
+float Clearcoat { get; init; }                           // How much of a clear coat covers the surface, from zero for none to one for all of it, as glTF's KHR_materials_clearcoat names it
+float ClearcoatRoughness { get; init; }                  // The perceptual roughness of the clear coat, from zero to one, its square the coat's GGX alpha
 AlphaMode AlphaMode { get; init; }                       // How the opacity is read
 float AlphaCutoff { get; init; }                         // The opacity a texel reaches to be drawn under Mask
 bool DoubleSided { get; init; }                          // Whether the surface is seen from behind as well as from the front
@@ -178,13 +182,15 @@ Grass = 3,                                               // A card of grass blad
 
 record struct MaterialMeans                              // A material's means over its surface, which a far card, a picture of many surfaces at once, or a field of the scene's light is painted with where the pictures themselves are too fine to read
 int LongestSide = 64;                                    // The longest side of the level the means are read from, the first level of each picture that fits it, so a picture's cost is a few thousand texels whatever its size
-MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission);
+MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f);
 Vector3 Color { get; init; }                             // The base color's mean in linear numbers, over the texels the opacity covers
 float Opacity { get; init; }                             // The share of the surface the opacity covers, one for an opaque material
 float Occlusion { get; init; }                           // The occlusion's mean as the material applies it, one for none
 float Roughness { get; init; }                           // The perceptual roughness's mean
 float Metallic { get; init; }                            // The metallic's mean
 float DiffuseTransmission { get; init; }                 // The diffuse transmission's mean
+float Clearcoat { get; init; }                           // The clear coat's mean, none where the material has no coat
+float ClearcoatRoughness { get; init; }                  // The clear coat's perceptual roughness's mean
 MaterialMeans Of(MaterialDescription material, IMaterialFiles files);  // The means of a material, its pictures read through the engine's files
 
 interface IMaterialFiles                                 // The engine's files, by the paths a material's pictures name, the one thing the module asks of an engine
@@ -194,6 +200,7 @@ byte[] ReadAllBytes(string path);                        // The whole file at a 
 class SurfaceResponse                                    // How a lit surface sends its light back, the terms of a microfacet response and the two forms a probe's ray takes it in where it meets a surface, written down as they stand until a room read against its traced reference chooses between them
 float LeastRoughnessFullPrecision = 0.045f;              // The least perceptual roughness a response computed in single precision takes, 0.045, as Filament's material model holds it, a smaller one's distribution passing what the precision keeps
 float LeastRoughnessHalfPrecision = 0.089f;              // The least perceptual roughness a response computed in half precision takes, 0.089, as Filament's material model holds it
+float ClearcoatReflectance = 0.04f;                      // The reflectance at normal incidence of a clear coat, that of a dielectric of index 1.5, which KHR_materials_clearcoat fixes rather than reading from the material
 float Alpha(float roughness, float floor = 0f);          // The alpha of a perceptual roughness, held to a floor and squared
 float Distribution(float nh, float alpha);               // GGX's distribution of microfacet normals at the half way's cosine to the normal
 float Visibility(float nv, float nl, float alpha);       // Smith's height-correlated visibility, G over 4 nl nv
@@ -206,7 +213,10 @@ Vector3 F0(Vector3 baseColor, float metallic, float reflectance);  // The reflec
 (float Scale, float Bias) SplitSumIntegrated(float roughness, float nv, int samples = 1024);  // The split sum integrated by importance sampling GGX, the scale and the bias of SplitSum without a fit, for a table an engine samples
 float DirectionalAlbedo(float roughness, float nv);      // The share of the light a white specular lobe, its Fresnel held at one, sends back to the eye, the part of the light it is given that the lobe keeps
 Vector3 EnergyCompensation(Vector3 f0, float roughness, float nv);  // The factor that gives back the light a single bounce lobe loses to masking, by the multiple scattering Turquin gives, which a reflectance of one returns in full and a darker one in part
-(Vector3 Diffuse, Vector3 Glossy) HitShares(SurfaceResponse.HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true);  // The weights a probe's ray gives a surface it meets in a form, the diffuse color that takes the light from all around and the glossy share that takes the light along the mirror way
+float ClearcoatWeight(float clearcoat, float cosine);    // The share of the light that the clear coat takes from what lies under it, the coat's factor times its Fresnel, so the layers below keep one less this
+float ClearcoatLobe(float clearcoatRoughness, float nv, float nl, float nh, float floor = 0f);  // The clear coat's specular lobe of a lamp, GGX's distribution times Smith's visibility at the coat's own roughness, with no Fresnel, which ClearcoatWeight carries
+(float Below, float Coat) ClearcoatShares(float clearcoat, float clearcoatRoughness, float nv);  // What a clear coat does to the light from all around, the share the layers below keep and the share the coat sends back whole to the eye
+(Vector3 Diffuse, Vector3 Glossy) HitShares(SurfaceResponse.HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f);  // The weights a probe's ray gives a surface it meets in a form, the diffuse color that takes the light from all around and the glossy share that takes the light along the mirror way
 
 class Prototypes                                         // The prototype materials a level is blocked out with, a grid of a meter's cells tinted by a color for each part of a level, so a reader tells what each surface is for before it has textures of its own
 float Roughness = 0.85f;                                 // The roughness of every prototype

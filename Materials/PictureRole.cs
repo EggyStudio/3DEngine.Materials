@@ -62,4 +62,15 @@ public enum PictureRole
     /// a height.
     /// </summary>
     Depth,
+
+    /// <summary>
+    /// How much of a clear coat covers the surface, one for all of it, as glTF's
+    /// <c>KHR_materials_clearcoat</c> names it, linear.
+    /// </summary>
+    Clearcoat,
+
+    /// <summary>
+    /// The perceptual roughness of the clear coat, its square the coat's GGX alpha, linear.
+    /// </summary>
+    ClearcoatRoughness,
 }

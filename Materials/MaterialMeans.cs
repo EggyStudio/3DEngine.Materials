@@ -14,7 +14,9 @@ namespace Materials;
 /// <param name="Roughness">The perceptual roughness's mean.</param>
 /// <param name="Metallic">The metallic's mean.</param>
 /// <param name="DiffuseTransmission">The diffuse transmission's mean.</param>
-public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission)
+/// <param name="Clearcoat">The clear coat's mean, none where the material has no coat.</param>
+/// <param name="ClearcoatRoughness">The clear coat's perceptual roughness's mean.</param>
+public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f)
 {
     /// <summary>
     /// The longest side of the level the means are read from, the first level of each picture that
@@ -113,7 +115,7 @@ public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float 
         }
 
         var occlusion = 1f + material.OcclusionStrength * (Mean(PictureRole.Occlusion, 1f) - 1f);
-        return new MaterialMeans(color, covered, occlusion, Mean(PictureRole.Roughness, material.Roughness), Mean(PictureRole.Metallic, material.Metallic), Mean(PictureRole.DiffuseTransmission, material.DiffuseTransmission));
+        return new MaterialMeans(color, covered, occlusion, Mean(PictureRole.Roughness, material.Roughness), Mean(PictureRole.Metallic, material.Metallic), Mean(PictureRole.DiffuseTransmission, material.DiffuseTransmission), Mean(PictureRole.Clearcoat, material.Clearcoat), Mean(PictureRole.ClearcoatRoughness, material.ClearcoatRoughness));
     }
 
     // A picture's level to read, a KTX2 file's first that fits LongestSide, or the whole picture as

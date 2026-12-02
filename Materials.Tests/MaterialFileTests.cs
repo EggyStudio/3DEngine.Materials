@@ -48,6 +48,8 @@ public class MaterialFileTests
             NormalScale = 0.8f,
             OcclusionStrength = 0.6f,
             DiffuseTransmission = 0.2f,
+            Clearcoat = 0.7f,
+            ClearcoatRoughness = 0.15f,
             AlphaMode = AlphaMode.Blend,
             AlphaCutoff = 0.3f,
             DoubleSided = true,

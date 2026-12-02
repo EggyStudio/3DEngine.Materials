@@ -145,6 +145,35 @@ None yet.
 
 ## Replies
 
+Item 8, clearcoat, in the commit carrying this line. `KHR_materials_clearcoat` is read as the
+extension defines it. `MaterialDescription` gains `Clearcoat` and `ClearcoatRoughness`, both zero to
+one and defaulting to zero, with `PictureRole.Clearcoat` and `ClearcoatRoughness` for the red of the
+extension's texture and the green of its roughness texture, linear, so one image holding both is
+one picture. The material file has `clearcoat` and `clearcoatRoughness`, the import reads the two
+factors and the two textures, and `MaterialMeans` carries both means as trailing defaulted
+parameters. The coat's normal texture is not read and the remarks of the import and of
+`ClearcoatShares` say so, the coat taking the base's normal. The response is
+`ClearcoatWeight`, the factor times Schlick's Fresnel at the fixed 0.04 of an index of 1.5, the
+cosine being the half way's for a lamp and the normal's for light from all around, `ClearcoatLobe`,
+GGX times Smith's visibility at the coat's alpha with no Fresnel, and `ClearcoatShares`, which
+gives the layers below one less the weight and the coat the weight times
+`DirectionalAlbedo(coatRoughness, nv)`. That second form is the lobe's integral with a Fresnel of
+one, which is the integrated split sum's scale and bias together, so no new table is made.
+`HitShares` takes the coat as two trailing defaulted parameters, multiplies both its weights by
+what the layers below keep and adds the coat's share to the glossy one, white, in both forms.
+Each is read against the extension's formulas by hand (0.04 head on, one at a graze, 0.07 at a
+half, in the weight) and the lobe by a CPU quadrature with no table and no sampling, the light's
+polar angle in 1500 steps and its azimuth in 720, at roughnesses 0.3, 0.6 and 1 and angles of
+cosine 0.9 and 0.4, each within 0.02 of the table's albedo. A white diffuse base and a white metal
+under a full coat keep at most 1.01 of the light across the grid of both forms, and the coat's
+share never lifts a base above what the base kept times the layers' share plus the weight. The
+extension's second pass of the base's light up through the coat is not followed, as it does not
+follow it either. The sheet is `2026-12-02-item-8-clearcoat.webp`, a red dielectric of roughness
+0.6 and a gold of 0.8 each bare and under a coat of roughness 0.03 to 0.8, whose highlight is small
+and sharp over the dull base and widens and fades with the coat's roughness. The gold's base is
+bright through the compensation, which makes its coat the harder to see. The strict build is clean
+with 200 tests passing (`dotnet test Materials.Tests`).
+
 The chains' means, in the commit carrying this line, item 7. Each level averages what its
 texels mean. An sRGB picture's RGB is averaged in linear light, through a table of the byte's light
 to 2^-24 and a table of the thresholds between bytes found by bisection, so no `pow` is called and

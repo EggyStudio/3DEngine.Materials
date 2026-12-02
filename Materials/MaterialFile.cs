@@ -49,7 +49,7 @@ public static class MaterialFile
     private static readonly string[] Fields =
     [
         "format", "baseColor", "metallic", "roughness", "reflectance", "emissive", "emissiveUnit", "normalScale",
-        "occlusionStrength", "diffuseTransmission", "alphaMode", "alphaCutoff", "doubleSided", "pictures", "sound", "body",
+        "occlusionStrength", "diffuseTransmission", "clearcoat", "clearcoatRoughness", "alphaMode", "alphaCutoff", "doubleSided", "pictures", "sound", "body",
     ];
 
     /// <summary>Reads a material from its file's text.</summary>
@@ -94,6 +94,8 @@ public static class MaterialFile
                 NormalScale = Number(root, "normalScale", defaults.NormalScale, path),
                 OcclusionStrength = Number(root, "occlusionStrength", defaults.OcclusionStrength, path),
                 DiffuseTransmission = Number(root, "diffuseTransmission", defaults.DiffuseTransmission, path),
+                Clearcoat = Number(root, "clearcoat", defaults.Clearcoat, path),
+                ClearcoatRoughness = Number(root, "clearcoatRoughness", defaults.ClearcoatRoughness, path),
                 AlphaMode = Word(root, "alphaMode", defaults.AlphaMode, path),
                 AlphaCutoff = Number(root, "alphaCutoff", defaults.AlphaCutoff, path),
                 DoubleSided = root.TryGetProperty("doubleSided", out var sides)
@@ -137,6 +139,8 @@ public static class MaterialFile
             writer.WriteNumber("normalScale", material.NormalScale);
             writer.WriteNumber("occlusionStrength", material.OcclusionStrength);
             writer.WriteNumber("diffuseTransmission", material.DiffuseTransmission);
+            writer.WriteNumber("clearcoat", material.Clearcoat);
+            writer.WriteNumber("clearcoatRoughness", material.ClearcoatRoughness);
             writer.WriteString("alphaMode", Camel(material.AlphaMode.ToString()));
             writer.WriteNumber("alphaCutoff", material.AlphaCutoff);
             writer.WriteBoolean("doubleSided", material.DoubleSided);
