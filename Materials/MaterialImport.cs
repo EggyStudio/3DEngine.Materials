@@ -21,6 +21,8 @@ namespace Materials;
 /// <c>KHR_materials_anisotropy</c> gives the strength and the rotation and the direction texture's
 /// red, green and blue. <c>KHR_materials_specular</c> gives the strength and the color, the
 /// strength texture's alpha and the color texture's red, green and blue, which may be one image.
+/// <c>KHR_materials_volume</c> gives the thickness and its texture's green, the attenuation
+/// distance and the attenuation color.
 /// </para>
 /// <para>
 /// A texture's image is a picture at its URI joined to the file's folder, unescaped. Two roles of
@@ -89,6 +91,8 @@ public static class MaterialImport
         var sheen = Extension(extensions, "KHR_materials_sheen");
         var anisotropy = Extension(extensions, "KHR_materials_anisotropy");
         var specular = Extension(extensions, "KHR_materials_specular");
+        var volume = Extension(extensions, "KHR_materials_volume");
+        var attenuationColor = Numbers(volume, "attenuationColor", [1f, 1f, 1f], Where);
         var specularColor = Numbers(specular, "specularColorFactor", [1f, 1f, 1f], Where);
         var sheenColor = Numbers(sheen, "sheenColorFactor", [0f, 0f, 0f], Where);
 
@@ -111,6 +115,7 @@ public static class MaterialImport
         Take(specular, "specularTexture", new PictureLayout(null, null, null, PictureRole.SpecularStrength));
         Take(specular, "specularColorTexture", new PictureLayout(PictureRole.SpecularColor, PictureRole.SpecularColor, PictureRole.SpecularColor, null));
         Take(anisotropy, "anisotropyTexture", new PictureLayout(PictureRole.AnisotropyX, PictureRole.AnisotropyY, PictureRole.AnisotropyStrength, null));
+        Take(volume, "thicknessTexture", new PictureLayout(null, PictureRole.Thickness, null, null));
 
         var alpha = material.TryGetProperty("alphaMode", out var mode) ? mode.GetString() : "OPAQUE";
         var description = new MaterialDescription
@@ -136,6 +141,9 @@ public static class MaterialImport
             SpecularColor = new Vector3(specularColor[0], specularColor[1], specularColor[2]),
             AnisotropyStrength = Number(anisotropy, "anisotropyStrength", 0f, Where),
             AnisotropyRotation = Number(anisotropy, "anisotropyRotation", 0f, Where),
+            Thickness = Number(volume, "thicknessFactor", 0f, Where),
+            AttenuationDistance = Number(volume, "attenuationDistance", float.PositiveInfinity, Where),
+            AttenuationColor = new Vector3(attenuationColor[0], attenuationColor[1], attenuationColor[2]),
             AlphaMode = alpha switch
             {
                 "OPAQUE" => AlphaMode.Opaque,

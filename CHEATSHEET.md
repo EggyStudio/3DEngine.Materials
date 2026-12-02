@@ -30,6 +30,7 @@ AnisotropyY = 16,                                        // The anisotropy direc
 AnisotropyStrength = 17,                                 // How anisotropic the surface is, one for the most, which glTF keeps in the blue of the anisotropy picture, linear
 SpecularStrength = 18,                                   // How strong the dielectric's specular reflection is, one for the full reflectance and zero for none, as glTF's KHR_materials_specular keeps it in the alpha of its picture, linear
 SpecularColor = 19,                                      // The color the dielectric's reflectance at normal incidence is multiplied by, as glTF's KHR_materials_specular names it, sRGB
+Thickness = 20,                                          // How thick the volume beneath the surface is, one for the full thickness, as glTF's KHR_materials_volume keeps it in the green of its picture, linear
 
 record PictureLayout                                     // What each of a picture's four channels holds, red, green, blue and alpha, nothing where one holds nothing, and the color space it is read in
 PictureLayout(PictureRole? r, PictureRole? g, PictureRole? b, PictureRole? a);  // A layout of the four channels' roles
@@ -74,6 +75,9 @@ float SpecularStrength { get; init; }                    // How strong the diele
 Vector3 SpecularColor { get; init; }                     // The color the dielectric's reflectance at normal incidence is multiplied by, white for none, in linear numbers
 float AnisotropyStrength { get; init; }                  // How anisotropic the surface's highlight is, from zero for round to one for the most stretched, as glTF's KHR_materials_anisotropy names it
 float AnisotropyRotation { get; init; }                  // The angle in radians, counter-clockwise from the tangent toward the bitangent, that the direction of the stretch is turned by, which the anisotropy picture's own direction is read with when there is one
+float Thickness { get; init; }                           // How thick the volume beneath the surface is, in meters of the mesh's coordinate space, zero for a thin-walled surface, as glTF's KHR_materials_volume names it
+float AttenuationDistance { get; init; }                 // The average distance light travels in the medium before it is absorbed, in meters of the world, as glTF's KHR_materials_volume names it, infinite for a medium that absorbs none
+Vector3 AttenuationColor { get; init; }                  // The color white light turns into on reaching AttenuationDistance, in linear numbers from zero to one, white for none
 AlphaMode AlphaMode { get; init; }                       // How the opacity is read
 float AlphaCutoff { get; init; }                         // The opacity a texel reaches to be drawn under Mask
 bool DoubleSided { get; init; }                          // Whether the surface is seen from behind as well as from the front
@@ -195,7 +199,7 @@ Grass = 3,                                               // A card of grass blad
 
 record struct MaterialMeans                              // A material's means over its surface, which a far card, a picture of many surfaces at once, or a field of the scene's light is painted with where the pictures themselves are too fine to read
 int LongestSide = 64;                                    // The longest side of the level the means are read from, the first level of each picture that fits it, so a picture's cost is a few thousand texels whatever its size
-MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f, Vector3 SheenColor = default, float SheenRoughness = 0f, float AnisotropyStrength = 0f, float SpecularStrength = 1f);
+MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f, Vector3 SheenColor = default, float SheenRoughness = 0f, float AnisotropyStrength = 0f, float SpecularStrength = 1f, float Thickness = 0f);
 Vector3 Color { get; init; }                             // The base color's mean in linear numbers, over the texels the opacity covers
 float Opacity { get; init; }                             // The share of the surface the opacity covers, one for an opaque material
 float Occlusion { get; init; }                           // The occlusion's mean as the material applies it, one for none
@@ -208,6 +212,7 @@ Vector3 SheenColor { get; init; }                        // The sheen color's me
 float SheenRoughness { get; init; }                      // The sheen's perceptual roughness's mean
 float AnisotropyStrength { get; init; }                  // The anisotropy strength's mean, which is no mean of the direction, since directions of opposite ways average to none
 float SpecularStrength { get; init; }                    // The specular strength's mean, one for a material that gives no strength
+float Thickness { get; init; }                           // The thickness's mean in meters, zero for a thin-walled material
 MaterialMeans Of(MaterialDescription material, IMaterialFiles files);  // The means of a material, its pictures read through the engine's files
 
 interface IMaterialFiles                                 // The engine's files, by the paths a material's pictures name, the one thing the module asks of an engine
@@ -229,6 +234,8 @@ Vector3 F0(Vector3 baseColor, float metallic, float reflectance);  // The reflec
 Vector3 DielectricF0(float reflectance, Vector3 specularColor, float specular);  // A dielectric's reflectance at normal incidence as KHR_materials_specular gives it, the reflectance times the specular color held to one in each channel, times the strength
 Vector3 F0(Vector3 baseColor, float metallic, float reflectance, Vector3 specularColor, float specular);  // The reflectance at normal incidence of a surface under KHR_materials_specular, the dielectric's moved toward the base color by how metal it is, which the specular does not reach
 float F90(float metallic, float specular);               // The reflectance at a grazing angle of a surface under KHR_materials_specular, the specular strength for a dielectric and one for a metal, mixed by how metal it is
+Vector3 AttenuationCoefficient(Vector3 attenuationColor, float attenuationDistance);  // How fast a medium absorbs light in each channel, per meter, from the color white light turns into at an attenuation distance, as KHR_materials_volume derives it
+Vector3 VolumeTransmittance(float thickness, Vector3 attenuationColor, float attenuationDistance);  // The share of light that survives a path through a medium, Beer's law with the extension's parameters, the attenuation color raised to the path's length in attenuation distances
 (float Scale, float Bias) SplitSum(float roughness, float nv);  // Karis's fit of the split sum, the scale on a reflectance and the bias added to it that give the share of the light from all around a surface reflects toward the eye
 (float Scale, float Bias) SplitSumIntegrated(float roughness, float nv, int samples = 1024);  // The split sum integrated by importance sampling GGX, the scale and the bias of SplitSum without a fit, for a table an engine samples
 float DirectionalAlbedo(float roughness, float nv);      // The share of the light a white specular lobe, its Fresnel held at one, sends back to the eye, the part of the light it is given that the lobe keeps

@@ -56,6 +56,9 @@ public class MaterialFileTests
             AnisotropyRotation = 0.5f,
             SpecularStrength = 0.4f,
             SpecularColor = new Vector3(1.5f, 1f, 0.25f),
+            Thickness = 0.35f,
+            AttenuationDistance = 1.5f,
+            AttenuationColor = new Vector3(0.9f, 0.5f, 0.2f),
             AlphaMode = AlphaMode.Blend,
             AlphaCutoff = 0.3f,
             DoubleSided = true,
@@ -68,6 +71,7 @@ public class MaterialFileTests
                 new MaterialPicture("set/cloth.ktx2", new PictureLayout(PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenRoughness)),
                 new MaterialPicture("set/brushed.ktx2", new PictureLayout(PictureRole.AnisotropyX, PictureRole.AnisotropyY, PictureRole.AnisotropyStrength, null)),
                 new MaterialPicture("set/gloss.ktx2", new PictureLayout(PictureRole.SpecularColor, PictureRole.SpecularColor, PictureRole.SpecularColor, PictureRole.SpecularStrength)),
+                new MaterialPicture("set/thick.ktx2", new PictureLayout(null, PictureRole.Thickness, null, null)),
             ],
         };
         var text = MaterialFile.Write(material, "set/leaf.material.json");
@@ -75,6 +79,18 @@ public class MaterialFileTests
         Assert.Contains("\"layout\": \"surface\"", text);
         Assert.Equal(material, MaterialFile.Read(text, "set/leaf.material.json"));
         Assert.Equal(material.GetHashCode(), MaterialFile.Read(text, "set/leaf.material.json").GetHashCode());
+    }
+
+    [Fact]
+    public void A_Medium_Of_No_Distance_Is_Written_Without_One_And_Read_Back_As_Infinite()
+    {
+        // JSON has no infinity, so the field is left out where the medium absorbs nothing.
+        var material = new MaterialDescription { Thickness = 0.2f };
+        var text = MaterialFile.Write(material, "m.material.json");
+        Assert.DoesNotContain("attenuationDistance", text);
+        var read = MaterialFile.Read(text, "m.material.json");
+        Assert.Equal(float.PositiveInfinity, read.AttenuationDistance);
+        Assert.Equal(material, read);
     }
 
     [Theory]
@@ -86,6 +102,7 @@ public class MaterialFileTests
     [InlineData("""{"format": "material/1", "pictures": [{"path": "a.ktx2", "layout": ["normalX", null, null, null]}]}""", "stand together")]
     [InlineData("""{"format": "material/1", "pictures": [{"path": "a.ktx2", "layout": ["anisotropyX", null, null, null]}]}""", "anisotropy's X and Y stand together")]
     [InlineData("""{"format": "material/1", "baseColor": [1, 1, 1]}""", "no array of 4 numbers")]
+    [InlineData("""{"format": "material/1", "attenuationDistance": 0}""", "AttenuationDistance is 0")]
     [InlineData("""not json""", "is no JSON")]
     public void A_Broken_File_Is_Refused_With_The_Reason(string json, string reason)
     {

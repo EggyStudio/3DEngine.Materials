@@ -53,6 +53,13 @@ A teal dielectric of roughness 0.3 in two rows of seven, the specular strength 0
 and the specular color white, red, amber, green, sky, blue and gray below at a strength of one, so
 the highlight takes each color's tint.
 
+![](.github/assets/readings/2026-12-02-item-8-volume.webp)
+An amber medium above and a teal one below in spheres of one meter, unrefracted over a light
+backdrop, the attenuation distance 8, 4, 2, 1, 0.5, 0.25 and 0.125 meters from left to right, so a
+sphere is a pale tint of its color at a long distance and deepens toward the color and then darker
+as the distance shortens, the center, where the chord is longest, always the deepest and the rim,
+where it is zero, passing the backdrop's light.
+
 ## 2026-11-22
 
 ![](.github/assets/readings/2026-11-22-item-4-spheres.webp)

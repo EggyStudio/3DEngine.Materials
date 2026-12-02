@@ -116,4 +116,10 @@ public enum PictureRole
     /// <c>KHR_materials_specular</c> names it, sRGB.
     /// </summary>
     SpecularColor,
+
+    /// <summary>
+    /// How thick the volume beneath the surface is, one for the full thickness, as glTF's
+    /// <c>KHR_materials_volume</c> keeps it in the green of its picture, linear.
+    /// </summary>
+    Thickness,
 }

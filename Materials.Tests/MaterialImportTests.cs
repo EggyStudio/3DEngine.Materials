@@ -20,9 +20,10 @@ public class MaterialImportTests
             { "uri": "textures/cloth.png" },
             { "uri": "textures/brushed.png" },
             { "uri": "textures/gloss.png" },
-            { "uri": "textures/tint.png" }
+            { "uri": "textures/tint.png" },
+            { "uri": "textures/thick.png" }
           ],
-          "textures": [ { "source": 0 }, { "source": 1 }, { "source": 2 }, { "source": 3 }, { "source": 4 }, { "source": 5 }, { "source": 6 }, { "source": 7 }, { "source": 8 }, { "source": 9 } ],
+          "textures": [ { "source": 0 }, { "source": 1 }, { "source": 2 }, { "source": 3 }, { "source": 4 }, { "source": 5 }, { "source": 6 }, { "source": 7 }, { "source": 8 }, { "source": 9 }, { "source": 10 } ],
           "materials": [
             {
               "pbrMetallicRoughness": {
@@ -66,6 +67,12 @@ public class MaterialImportTests
                   "specularTexture": { "index": 8 },
                   "specularColorFactor": [1.5, 1, 0.5],
                   "specularColorTexture": { "index": 9 }
+                },
+                "KHR_materials_volume": {
+                  "thicknessFactor": 0.5,
+                  "thicknessTexture": { "index": 10 },
+                  "attenuationDistance": 2,
+                  "attenuationColor": [0.5, 0.25, 1]
                 }
               }
             },
@@ -87,6 +94,7 @@ public class MaterialImportTests
         Assert.Equal((new Vector3(0.9f, 0.5f, 0.25f), 0.35f), (material.SheenColor, material.SheenRoughness));
         Assert.Equal((0.6f, 0.5f), (material.AnisotropyStrength, material.AnisotropyRotation));
         Assert.Equal((0.5f, new Vector3(1.5f, 1f, 0.5f)), (material.SpecularStrength, material.SpecularColor));
+        Assert.Equal((0.5f, 2f, new Vector3(0.5f, 0.25f, 1f)), (material.Thickness, material.AttenuationDistance, material.AttenuationColor));
         Assert.Equal((AlphaMode.Mask, 0.3f, true), (material.AlphaMode, material.AlphaCutoff, material.DoubleSided));
         Assert.Empty(material.Problems());
     }
@@ -108,6 +116,7 @@ public class MaterialImportTests
                 new MaterialPicture("models/tree/textures/gloss.png", new PictureLayout(null, null, null, PictureRole.SpecularStrength)),
                 new MaterialPicture("models/tree/textures/tint.png", new PictureLayout(PictureRole.SpecularColor, PictureRole.SpecularColor, PictureRole.SpecularColor, null)),
                 new MaterialPicture("models/tree/textures/brushed.png", new PictureLayout(PictureRole.AnisotropyX, PictureRole.AnisotropyY, PictureRole.AnisotropyStrength, null)),
+                new MaterialPicture("models/tree/textures/thick.png", new PictureLayout(null, PictureRole.Thickness, null, null)),
             ],
             material.Pictures);
     }
@@ -124,6 +133,8 @@ public class MaterialImportTests
         Assert.Equal((Vector3.Zero, 0f), (material.SheenColor, material.SheenRoughness));
         Assert.Equal((0f, 0f), (material.AnisotropyStrength, material.AnisotropyRotation));
         Assert.Equal((1f, Vector3.One), (material.SpecularStrength, material.SpecularColor));
+        // A medium with no distance absorbs nothing, and no thickness is a thin wall.
+        Assert.Equal((0f, float.PositiveInfinity, Vector3.One), (material.Thickness, material.AttenuationDistance, material.AttenuationColor));
     }
 
     [Fact]
@@ -143,6 +154,9 @@ public class MaterialImportTests
     [InlineData("""{"materials": [{"extensions": {"KHR_materials_anisotropy": {"anisotropyStrength": 2}}}]}""", "AnisotropyStrength is 2")]
     [InlineData("""{"materials": [{"extensions": {"KHR_materials_specular": {"specularFactor": -0.1}}}]}""", "SpecularStrength is -0.1")]
     [InlineData("""{"materials": [{"extensions": {"KHR_materials_specular": {"specularColorFactor": [1, -1, 0]}}}]}""", "SpecularColor.Y is -1")]
+    [InlineData("""{"materials": [{"extensions": {"KHR_materials_volume": {"thicknessFactor": -1}}}]}""", "Thickness is -1")]
+    [InlineData("""{"materials": [{"extensions": {"KHR_materials_volume": {"attenuationDistance": 0}}}]}""", "AttenuationDistance is 0")]
+    [InlineData("""{"materials": [{"extensions": {"KHR_materials_volume": {"attenuationColor": [1, 2, 1]}}}]}""", "AttenuationColor.Y is 2")]
     [InlineData("""not json""", "is no JSON")]
     public void A_Broken_Material_Is_Refused_With_The_Reason(string json, string reason)
     {

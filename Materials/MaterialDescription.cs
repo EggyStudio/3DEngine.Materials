@@ -138,6 +138,30 @@ public sealed record MaterialDescription
     /// </summary>
     public float AnisotropyRotation { get; init; }
 
+    /// <summary>
+    /// How thick the volume beneath the surface is, in meters of the mesh's coordinate space, zero
+    /// for a thin-walled surface, as glTF's <c>KHR_materials_volume</c> names it.
+    /// </summary>
+    /// <remarks>
+    /// The extension gives the thickness in the mesh's own space and scales it with the node that
+    /// holds the mesh, which a description does not know, so an engine multiplies it by the node's
+    /// scale. The picture's green multiplies it, as the extension has it.
+    /// </remarks>
+    public float Thickness { get; init; }
+
+    /// <summary>
+    /// The average distance light travels in the medium before it is absorbed, in meters of the
+    /// world, as glTF's <c>KHR_materials_volume</c> names it, infinite for a medium that absorbs
+    /// none.
+    /// </summary>
+    public float AttenuationDistance { get; init; } = float.PositiveInfinity;
+
+    /// <summary>
+    /// The color white light turns into on reaching <see cref="AttenuationDistance"/>, in linear
+    /// numbers from zero to one, white for none.
+    /// </summary>
+    public Vector3 AttenuationColor { get; init; } = Vector3.One;
+
     /// <summary>How the opacity is read.</summary>
     public AlphaMode AlphaMode { get; init; } = AlphaMode.Opaque;
 
@@ -171,7 +195,9 @@ public sealed record MaterialDescription
         && ClearcoatRoughness == other.ClearcoatRoughness && SheenColor == other.SheenColor
         && SheenRoughness == other.SheenRoughness && SpecularStrength == other.SpecularStrength
         && SpecularColor == other.SpecularColor && AnisotropyStrength == other.AnisotropyStrength
-        && AnisotropyRotation == other.AnisotropyRotation && AlphaMode == other.AlphaMode
+        && AnisotropyRotation == other.AnisotropyRotation && Thickness == other.Thickness
+        && AttenuationDistance == other.AttenuationDistance && AttenuationColor == other.AttenuationColor
+        && AlphaMode == other.AlphaMode
         && AlphaCutoff == other.AlphaCutoff && DoubleSided == other.DoubleSided && Pictures.SequenceEqual(other.Pictures)
         && Equals(Sound, other.Sound) && Equals(Body, other.Body);
 
@@ -199,6 +225,9 @@ public sealed record MaterialDescription
         hash.Add(SpecularColor);
         hash.Add(AnisotropyStrength);
         hash.Add(AnisotropyRotation);
+        hash.Add(Thickness);
+        hash.Add(AttenuationDistance);
+        hash.Add(AttenuationColor);
         hash.Add(AlphaMode);
         hash.Add(AlphaCutoff);
         hash.Add(DoubleSided);
@@ -251,6 +280,11 @@ public sealed record MaterialDescription
         Within("SpecularColor.Z", SpecularColor.Z, 0, float.MaxValue);
         Within(nameof(AnisotropyStrength), AnisotropyStrength, 0, 1);
         if (!float.IsFinite(AnisotropyRotation)) problems.Add($"AnisotropyRotation is {AnisotropyRotation}, where a finite number belongs.");
+        Within(nameof(Thickness), Thickness, 0, float.MaxValue);
+        if (!(AttenuationDistance > 0)) problems.Add($"AttenuationDistance is {AttenuationDistance}, where more than 0 belongs.");
+        Within("AttenuationColor.X", AttenuationColor.X, 0, 1);
+        Within("AttenuationColor.Y", AttenuationColor.Y, 0, 1);
+        Within("AttenuationColor.Z", AttenuationColor.Z, 0, 1);
         Within(nameof(AlphaCutoff), AlphaCutoff, 0, 1);
         if (!(Emissive.X >= 0 && Emissive.Y >= 0 && Emissive.Z >= 0 && float.IsFinite(Emissive.X + Emissive.Y + Emissive.Z)))
             problems.Add($"Emissive is {Emissive}, where a light of zero or more in each channel belongs.");

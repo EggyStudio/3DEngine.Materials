@@ -96,7 +96,17 @@ taking it.
 
 ## Verdicts
 
-None yet.
+One red run so far.
+
+1. **Run 46847596866 of `760aab6` was red on the three systems (2026-12-02).** The build with
+    warnings as errors failed on every runner before any test ran, where the desktop's build was
+    reported clean; the working copy held later edits to five of the files the commit touched, so
+    the commit as it stands was not what was built. The mend is one commit on top of it that builds
+    clean from a clean checkout of the commit itself, with the warning named in the reply, and the
+    run is read again on it. A commit is built from the tree it commits, with the working copy's
+    other edits stashed, before it is reported clean. The warning was an ambiguous cref to F0 in the
+    class remark, which the specular commit's second overload made; `fe00254` names the three-
+    parameter overload, pushed at 10:10, its run read next.
 
 ## Decisions
 
@@ -144,6 +154,37 @@ None yet.
     Folders and project file names stay.
 
 ## Replies
+
+Item 8, volume, in the commit carrying this line. `KHR_materials_volume` is read as the extension
+defines it. `MaterialDescription` gains `Thickness`, defaulting to zero for a thin-walled surface,
+`AttenuationDistance`, defaulting to infinity, and `AttenuationColor`, defaulting to white, and
+`Problems` refuses a thickness under zero, a distance of zero or under and a color channel outside
+zero to one. `PictureRole` gains `Thickness`, linear, which glTF keeps in the green of the
+thickness picture. The material file has all three, leaving the distance out where it is infinite
+since JSON has no infinity, and reading it back as infinite. The import reads both factors, the
+color and the texture, and `MaterialMeans` carries the thickness's mean alone, since the medium's
+attenuation is a property of the medium and a mean of it names nothing. The response is
+`AttenuationCoefficient`, minus the logarithm of the color over the distance per channel, and
+`VolumeTransmittance`, the color raised to the path over the distance, which is the extension's
+`c^(x / d)`. Each is read against the extension's formulas at points worked by hand, the color
+itself at a path of one distance, the coefficient of a half at two meters being ln 2 over 2, paths
+adding as their transmittances multiply, a thin wall and a clear medium passing everything, and a
+channel of zero absorbing everything once there is a path. A quadrature reaches the number by
+another way, the share of a free flight that outlasts the path under the exponential density
+sigma e^(-sigma s), summed by the midpoint rule, at three colors, distances and paths, and it meets
+the closed form within 1e-4. Three choices are mine and are disputable. First, the module has no
+transmitting lobe, so volume is the description, the file, the import and two functions an engine
+multiplies onto the light it lets through the surface, and not a lobe of `HitShares`. Second, the
+thickness is the mesh's and is not scaled by a node here, since the module sees no node, and the
+engine scales it where it binds the material, as the extension says. Third, the sheet draws an
+unrefracted sphere over a backdrop with the geometric chord of each ray as the path, the estimate
+the extension's thickness makes, since a refracted path is the engine's to trace and the extension
+prefers it over the thickness where it has one. The sheet is
+`2026-12-02-item-8-volume.webp`, an amber medium above and a teal one below at attenuation
+distances of 8 to 0.125 meters, a pale tint of the color at a long distance and deepening as the
+distance shortens, the center, where the chord is longest, always the deepest. This is the last
+lobe of item 8. The strict build is clean on the tree committed with 276 tests passing
+(`dotnet test Materials.Tests`).
 
 Item 8, specular, in the commit carrying this line. `KHR_materials_specular` is read as the
 extension defines it. `MaterialDescription` gains `SpecularStrength`, defaulting to one, and

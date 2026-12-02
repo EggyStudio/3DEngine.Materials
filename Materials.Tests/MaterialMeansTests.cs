@@ -145,6 +145,23 @@ public class MaterialMeansTests
     }
 
     [Fact]
+    public void The_Thickness_Is_Averaged_As_Its_Green_Times_Its_Factor()
+    {
+        // The thickness in green at 128 of 255 under a factor of 2 meters, and the medium's
+        // attenuation no mean is taken of.
+        var picture = Picture(2, 2, (x, y) => [0, 128, 0, 255]);
+        var material = new MaterialDescription
+        {
+            Thickness = 2f,
+            AttenuationDistance = 0.5f,
+            Pictures = [new MaterialPicture("t.ktx2", new PictureLayout(null, PictureRole.Thickness, null, null))],
+        };
+        var means = MaterialMeans.Of(material, new Files(new() { ["t.ktx2"] = picture }));
+        Assert.Equal(2f * 128 / 255f, means.Thickness, 1e-4f);
+        Assert.Equal(0f, MaterialMeans.Of(new MaterialDescription(), new Files([])).Thickness);
+    }
+
+    [Fact]
     public void A_Picture_Neither_The_Module_Nor_The_Engine_Reads_Is_Refused_With_Its_Path()
     {
         var material = new MaterialDescription { Pictures = [new MaterialPicture("a.webp", PictureLayout.Color)] };

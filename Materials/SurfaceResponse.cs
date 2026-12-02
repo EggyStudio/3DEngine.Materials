@@ -169,6 +169,48 @@ public static class SurfaceResponse
     public static float F90(float metallic, float specular) => specular + (1f - specular) * metallic;
 
     /// <summary>
+    /// How fast a medium absorbs light in each channel, per meter, from the color white light turns
+    /// into at an attenuation distance, as <c>KHR_materials_volume</c> derives it.
+    /// </summary>
+    /// <remarks>
+    /// The coefficient is minus the natural logarithm of the color over the distance, the
+    /// extension's <c>-log(c) / d</c>. A channel of zero absorbs all of its light at any distance
+    /// and gives infinity, and an infinite distance absorbs none and gives zero.
+    /// </remarks>
+    /// <param name="attenuationColor">The color white light turns into, in linear numbers from zero
+    /// to one.</param>
+    /// <param name="attenuationDistance">The distance it does so at, in meters.</param>
+    public static Vector3 AttenuationCoefficient(Vector3 attenuationColor, float attenuationDistance)
+    {
+        if (float.IsPositiveInfinity(attenuationDistance)) return Vector3.Zero;
+        float One(float c) => c <= 0f ? float.PositiveInfinity : -MathF.Log(c) / attenuationDistance;
+        return new Vector3(One(attenuationColor.X), One(attenuationColor.Y), One(attenuationColor.Z));
+    }
+
+    /// <summary>
+    /// The share of light that survives a path through a medium, Beer's law with the extension's
+    /// parameters, the attenuation color raised to the path's length in attenuation distances.
+    /// </summary>
+    /// <remarks>
+    /// The extension writes it <c>c^(x / d)</c>, which is <c>e^(-σ x)</c> for the coefficient of
+    /// <see cref="AttenuationCoefficient"/>. A path of zero, a thin-walled surface's, passes all
+    /// the light, and so does a medium of infinite distance. The module has no transmitting lobe,
+    /// so the engine multiplies the light it lets through the surface by this, at the thickness
+    /// its picture and factor give or at the distance a ray travels where it traces one, which the
+    /// extension prefers over the thickness.
+    /// </remarks>
+    /// <param name="thickness">The path's length in meters.</param>
+    /// <param name="attenuationColor">The color white light turns into, in linear numbers from zero
+    /// to one.</param>
+    /// <param name="attenuationDistance">The distance it does so at, in meters.</param>
+    public static Vector3 VolumeTransmittance(float thickness, Vector3 attenuationColor, float attenuationDistance)
+    {
+        if (!(thickness > 0f) || float.IsPositiveInfinity(attenuationDistance)) return Vector3.One;
+        float One(float c) => c <= 0f ? 0f : MathF.Exp(thickness / attenuationDistance * MathF.Log(c));
+        return new Vector3(One(attenuationColor.X), One(attenuationColor.Y), One(attenuationColor.Z));
+    }
+
+    /// <summary>
     /// Karis's fit of the split sum, the scale on a reflectance and the bias added to it that give
     /// the share of the light from all around a surface reflects toward the eye.
     /// </summary>

@@ -50,7 +50,7 @@ public static class MaterialFile
     [
         "format", "baseColor", "metallic", "roughness", "reflectance", "emissive", "emissiveUnit", "normalScale",
         "occlusionStrength", "diffuseTransmission", "clearcoat", "clearcoatRoughness", "sheenColor", "sheenRoughness",
-        "specularStrength", "specularColor", "anisotropyStrength", "anisotropyRotation", "alphaMode", "alphaCutoff", "doubleSided", "pictures", "sound", "body",
+        "specularStrength", "specularColor", "anisotropyStrength", "anisotropyRotation", "thickness", "attenuationDistance", "attenuationColor", "alphaMode", "alphaCutoff", "doubleSided", "pictures", "sound", "body",
     ];
 
     /// <summary>Reads a material from its file's text.</summary>
@@ -103,6 +103,9 @@ public static class MaterialFile
                 SpecularColor = root.TryGetProperty("specularColor", out var specularColor) ? Vector3Of(specularColor, path, "specularColor") : defaults.SpecularColor,
                 AnisotropyStrength = Number(root, "anisotropyStrength", defaults.AnisotropyStrength, path),
                 AnisotropyRotation = Number(root, "anisotropyRotation", defaults.AnisotropyRotation, path),
+                Thickness = Number(root, "thickness", defaults.Thickness, path),
+                AttenuationDistance = Number(root, "attenuationDistance", defaults.AttenuationDistance, path),
+                AttenuationColor = root.TryGetProperty("attenuationColor", out var attenuationColor) ? Vector3Of(attenuationColor, path, "attenuationColor") : defaults.AttenuationColor,
                 AlphaMode = Word(root, "alphaMode", defaults.AlphaMode, path),
                 AlphaCutoff = Number(root, "alphaCutoff", defaults.AlphaCutoff, path),
                 DoubleSided = root.TryGetProperty("doubleSided", out var sides)
@@ -154,6 +157,10 @@ public static class MaterialFile
             Numbers(writer, "specularColor", [material.SpecularColor.X, material.SpecularColor.Y, material.SpecularColor.Z]);
             writer.WriteNumber("anisotropyStrength", material.AnisotropyStrength);
             writer.WriteNumber("anisotropyRotation", material.AnisotropyRotation);
+            writer.WriteNumber("thickness", material.Thickness);
+            // JSON has no infinity, so a medium that absorbs none leaves the distance out.
+            if (float.IsFinite(material.AttenuationDistance)) writer.WriteNumber("attenuationDistance", material.AttenuationDistance);
+            Numbers(writer, "attenuationColor", [material.AttenuationColor.X, material.AttenuationColor.Y, material.AttenuationColor.Z]);
             writer.WriteString("alphaMode", Camel(material.AlphaMode.ToString()));
             writer.WriteNumber("alphaCutoff", material.AlphaCutoff);
             writer.WriteBoolean("doubleSided", material.DoubleSided);
