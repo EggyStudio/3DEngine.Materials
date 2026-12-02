@@ -108,6 +108,43 @@ public static class Ktx2Writer
         return File(levels, width, height, PictureFormat.Bc7, ColorSpace.Linear);
     }
 
+    /// <summary>
+    /// A picture of half-precision floats as a KTX2 file of unsigned BC6H blocks with all its
+    /// levels, the bytes <c>scripts/textures.py --format bc6h</c> writes for the same picture.
+    /// </summary>
+    /// <param name="rgba">The texels, four halves each, rows from the top. The alpha is not
+    /// written.</param>
+    /// <param name="width">The width in texels, one or more.</param>
+    /// <param name="height">The height in texels, one or more.</param>
+    /// <returns>The file, its color space linear.</returns>
+    /// <remarks>
+    /// <para>
+    /// BC6H holds no number below zero here, so a negative or not-a-number value is written as zero
+    /// and one past 65504, infinity too, as 65504. Each level is the box mean of the one above in
+    /// linear light, the shares of a side that halves unevenly each an integer of the covered
+    /// length, and the doubles are summed in the script's order with no fused multiply.
+    /// </para>
+    /// <para>
+    /// Every block is written in the mode of one subset with two endpoints of ten bits and indices
+    /// of four, fitted as <see cref="Encode(byte[], int, int, PictureFormat, ColorSpace)"/> fits a
+    /// BC1 block, on the half-float bits of the texels, which run near a logarithm of the light. A
+    /// block whose texels need two lines of colors, or an endpoint finer than ten bits, is written
+    /// with the error of one line, where BC6H's other modes would carry less.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">A side is below one, or the texels are not its
+    /// size.</exception>
+    public static byte[] EncodeHdr(Half[] rgba, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(rgba);
+        if (width < 1 || height < 1)
+            throw new ArgumentException($"A picture of {width} by {height} has no texels to encode.");
+        if (rgba.Length != 4L * width * height)
+            throw new ArgumentException($"A picture of {width} by {height} holds {4L * width * height} halves, and {rgba.Length} were given.", nameof(rgba));
+        var blocks = Bc6hEncoder.Levels(rgba, width, height).Select(level => Bc6hEncoder.Blocks(level.Values, level.Width, level.Height)).ToList();
+        return File(143u, width, height, blocks);
+    }
+
     // A picture and each level under it down to a texel, each the box of the one above.
     private static List<(byte[] Rgba, int Width, int Height)> Chain(byte[] rgba, int width, int height)
     {
@@ -1148,6 +1185,7 @@ public static class Ktx2Writer
             137u or 138u => (130, vkFormat == 138 ? 2 : 1, 16, [(0, 63, 15), (64, 63, 0)]),
             139u => (131, 1, 8, [(0, 63, 0)]),
             141u => (132, 1, 16, [(0, 63, 0), (64, 63, 1)]),
+            143u => (133, 1, 16, [(0, 127, 0x80)]),
             _ => (134, vkFormat == 146 ? 2 : 1, 16, [(0, 127, 0)]),
         };
         var block = new List<byte>();
@@ -1157,8 +1195,10 @@ public static class Ktx2Writer
         foreach (var (offset, length, channel) in samples)
         {
             block.AddRange([(byte)offset, (byte)(offset >> 8), (byte)length, (byte)channel, 0, 0, 0, 0]);
-            U32(block, 0);
-            U32(block, 0xFFFFFFFF);
+            // A float sample's range is minus one to the infinity, as the specification gives
+            // BC6H's.
+            U32(block, (channel & 0x80) != 0 ? 0xBF800000 : 0);
+            U32(block, (channel & 0x80) != 0 ? 0x7F800000 : 0xFFFFFFFF);
         }
         U32(descriptor, (uint)(4 + block.Count));
         descriptor.AddRange(block);

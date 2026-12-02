@@ -10,7 +10,8 @@ folder, names, by the recipe the manifest gives each entry.
     scripts/textures.py --repeat FILE DX DY         # the shift near DX, DY where a scan repeats
     scripts/textures.py --encode RGBA W H OUT       # a raw picture as BC7 with its levels, as it is
                                                     # (--format bc1 for opaque color, bc3 for color
-                                                    # and alpha, bc5 for red and green, bc4 for red)
+                                                    # and alpha, bc5 for red and green, bc4 for red,
+                                                    # bc6h for float16 color, eight bytes a texel)
 
 An entry is three KTX2 files with their mipmaps, and a fourth for a bark, each level's blocks kept
 as they are with no supercompression, so a reader on .NET alone and a GPU take them with no step
@@ -98,6 +99,7 @@ BC3_UNORM = 137
 BC3_SRGB = 138
 BC4_UNORM = 139
 BC5_UNORM = 141
+BC6H_UFLOAT = 143
 BC7_UNORM = 145
 BC7_SRGB = 146
 
@@ -106,6 +108,7 @@ MODEL_BC1A = 128
 MODEL_BC3 = 130
 MODEL_BC4 = 131
 MODEL_BC5 = 132
+MODEL_BC6H = 133
 MODEL_BC7 = 134
 TRANSFER_LINEAR = 1
 TRANSFER_SRGB = 2
@@ -174,7 +177,7 @@ def main():
     parser.add_argument("--encode", nargs=4, metavar=("RGBA", "WIDTH", "HEIGHT", "OUT"), help="write a raw picture, four bytes a texel, as a KTX2 file of BC7 with its levels, neither bled nor cut")
     parser.add_argument("--linear", action="store_true", help="name the --encode file's color space linear rather than sRGB")
     parser.add_argument("--normal", metavar="RGBA", help="a normal map of the --encode picture's size, raw as it is, whose levels' slope variance widens the --linear picture's roughness in green, as a surface's does")
-    parser.add_argument("--format", choices=("bc7", "bc1", "bc3", "bc5", "bc4"), default="bc7", help="the --encode file's format, BC7, BC1 of opaque color, BC3 of color and alpha, BC5 of red and green, or BC4 of red")
+    parser.add_argument("--format", choices=("bc7", "bc1", "bc3", "bc5", "bc4", "bc6h"), default="bc7", help="the --encode file's format, BC7, BC1 of opaque color, BC3 of color and alpha, BC5 of red and green, BC4 of red, or BC6H of linear color, whose raw picture is four little-endian float16 a texel")
     arguments = parser.parse_args()
 
     if arguments.sample:
@@ -184,6 +187,12 @@ def main():
 
     if arguments.encode:
         source, width, height, out = arguments.encode
+        if arguments.format == "bc6h":
+            with open(source, "rb") as file:
+                levels = hdr_levels(file.read(), int(width), int(height))
+            with open(out, "wb") as file:
+                file.write(ktx2_blocks(BC6H_UFLOAT, levels[0][:2], [bc6h(*level) for level in levels]))
+            return 0
         with open(source, "rb") as file:
             image = Image.frombytes("RGBA", (int(width), int(height)), file.read())
         if arguments.format == "bc4":
@@ -1789,6 +1798,246 @@ def bc4_palette(block):
     return [high, low] + [((8 - i) * high + (i - 1) * low + 3) // 7 for i in range(2, 8)]
 
 
+def hdr_levels(data, width, height):
+    """
+    The levels of a raw picture of four little-endian float16 a texel, from the picture down to a
+    texel, each a width, a height and its texels' red, green and blue as doubles. The numbers are
+    held to what BC6H holds, none below zero or above 65504, and a level is the box mean of the
+    one above, in linear light, so the doubles are summed in an order the C# port keeps.
+    """
+    halves = struct.unpack(f"<{4 * width * height}e", data)
+    top = [hdr_clamp(halves[i]) for i in range(len(halves)) if i % 4 != 3]
+    levels = [(width, height, top)]
+    while width > 1 or height > 1:
+        top = hdr_halved(top, width, height)
+        width, height = max(width // 2, 1), max(height // 2, 1)
+        levels.append((width, height, top))
+    return levels
+
+
+def hdr_clamp(value):
+    """A number held to BC6H's range, a negative or not-a-number one zero."""
+    return 0.0 if not value > 0 else 65504.0 if value > 65504.0 else value
+
+
+def hdr_overlaps(size, out):
+    """For each of the out texels a side of size texels halves to, the source texels it covers and
+    the integer share of each, the sums of the shares each the size. Both are laid on a line of
+    size times out, the source texels each out long and the new ones each size long."""
+    rows = []
+    for i in range(out):
+        low, high = i * size, (i + 1) * size
+        rows.append([(j, share) for j in range(size) if (share := min((j + 1) * out, high) - max(j * out, low)) > 0])
+    return rows
+
+
+def hdr_halved(values, width, height):
+    """The texels halved across and then down, each new one the mean of the ones it covers, the
+    sum taken in order from the first with no compensation."""
+    across, down = max(width // 2, 1), max(height // 2, 1)
+    columns = hdr_overlaps(width, across)
+    rows = hdr_overlaps(height, down)
+    wide = []
+    for y in range(height):
+        for x in range(across):
+            for c in range(3):
+                total = 0.0
+                for j, share in columns[x]:
+                    total += share * values[(y * width + j) * 3 + c]
+                wide.append(total / width)
+    out = []
+    for y in range(down):
+        for x in range(across):
+            for c in range(3):
+                total = 0.0
+                for j, share in rows[y]:
+                    total += share * wide[(j * across + x) * 3 + c]
+                out.append(total / height)
+    return out
+
+
+def half_code(value):
+    """
+    The 15 bits of the half-precision float nearest a number from zero to 65504, ties to the even,
+    which is the largest code, 0x7BFF, for a number past it. A number below the smallest normal
+    one is rounded on its multiple of 2^-24, and one that rounds up to the next power of two
+    carries into the exponent.
+    """
+    if not value > 0:
+        return 0
+    if value >= 65504.0:
+        return 0x7BFF
+    if value < 6.103515625e-05:
+        return round(value * 16777216.0)
+    exponent = math.frexp(value)[1] - 1
+    return min(0x7BFF, ((exponent + 15) << 10) + round(math.ldexp(value, 10 - exponent)) - 1024)
+
+
+def hdr_blocks(width, height, values):
+    """The 4 by 4 blocks of a level, each its sixteen texels' codes and the count of those inside
+    the picture, a level smaller than a block repeating its edge."""
+    for by in range(0, max(height, 4), 4):
+        for bx in range(0, max(width, 4), 4):
+            block = []
+            inside = []
+            for y in range(by, by + 4):
+                for x in range(bx, bx + 4):
+                    at = (min(y, height - 1) * width + min(x, width - 1)) * 3
+                    block.append(tuple(half_code(values[at + c]) for c in range(3)))
+                    inside.append(x < width and y < height)
+            yield block, inside
+
+
+def bc6h(width, height, values):
+    """The picture's color in BC6H, unsigned, each block in the mode of one subset with its two
+    endpoints of ten bits and its indices of four."""
+    return b"".join(bc6h_block(block) for block, _ in hdr_blocks(width, height, values))
+
+
+BC6H_WEIGHTS = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
+
+
+def bc6h_block(texels):
+    """
+    One block's endpoints and indices, found as bc1_block finds them, from the texels farthest
+    along the principal axis of the codes and fitted again by least squares, the least error of the
+    start and two fits kept. The error is taken on the codes a reader decodes to, the half-float
+    bits, which are near to a logarithm of the light, so a dark texel's error counts as a bright
+    one's of the same ratio. Every sum is an integer.
+    """
+    sums = [sum(texel[c] for texel in texels) for c in range(3)]
+    cover = [[16 * sum(texel[c] * texel[d] for texel in texels) - sums[c] * sums[d] for d in range(3)] for c in range(3)]
+    axis = [max(texel[c] for texel in texels) - min(texel[c] for texel in texels) for c in range(3)]
+    for _ in range(4):
+        step = [sum(cover[c][d] * axis[d] for d in range(3)) for c in range(3)]
+        top = max(abs(value) for value in step)
+        if top == 0:
+            break
+        shift = max(0, top.bit_length() - 20)
+        axis = [value >> shift for value in step]
+
+    along = [sum(texel[c] * axis[c] for c in range(3)) for texel in texels]
+    first = min(range(16), key=lambda i: (along[i], i))
+    last = max(range(16), key=lambda i: (along[i], -i))
+    wide = [tuple(min(65535, (code * 64 + 15) // 31) for code in texel) for texel in texels]
+    ends = (tuple(min(1023, value // 64) for value in wide[first]), tuple(min(1023, value // 64) for value in wide[last]))
+
+    best = None
+    for _ in range(3):
+        fit = bc6h_fit(texels, *ends)
+        if best is None or fit[0] < best[0]:
+            best = fit
+        refined = bc6h_refit(wide, fit[3])
+        if refined is None:
+            break
+        ends = refined
+    _, first, second, indices = best
+
+    # The first texel's index keeps its top bit zero, as the format stores three bits of it, and
+    # the weights are mirrored about the middle, so the ends swap and every index turns about.
+    if indices[0] >= 8:
+        first, second = second, first
+        indices = [15 - index for index in indices]
+    bits = 3
+    at = 5
+    for end in (first, second):
+        for value in end:
+            bits |= value << at
+            at += 10
+    for i, index in enumerate(indices):
+        bits |= index << at
+        at += 3 if i == 0 else 4
+    return bits.to_bytes(16, "little")
+
+
+def bc6h_unquantized(value):
+    """The 16-bit number a ten-bit endpoint stands for."""
+    return 0 if value == 0 else 0xFFFF if value == 1023 else value * 64 + 32
+
+
+def bc6h_palette(first, second):
+    """The sixteen codes, each of three channels, a block's two endpoints give, as a reader
+    interpolates in 16 bits and then reduces to half-float bits."""
+    a = [bc6h_unquantized(value) for value in first]
+    b = [bc6h_unquantized(value) for value in second]
+    return [tuple((((a[c] * (64 - w) + b[c] * w + 32) >> 6) * 31) >> 6 for c in range(3)) for w in BC6H_WEIGHTS]
+
+
+def bc6h_fit(texels, first, second):
+    """The error, the two endpoints and the indices of the palette's colors nearest the texels in
+    the squared difference of the codes, a lower index the nearer where two are equally near."""
+    palette = bc6h_palette(first, second)
+    error = 0
+    indices = []
+    for texel in texels:
+        distances = [sum((a - b) ** 2 for a, b in zip(texel, color)) for color in palette]
+        index = min(range(16), key=lambda j: (distances[j], j))
+        error += distances[index]
+        indices.append(index)
+    return error, first, second, indices
+
+
+def bc6h_refit(wide, indices):
+    """The endpoints by which the indices' weights, a 64th each, come nearest the texels in the
+    least squares, as ten-bit numbers, or None where every texel has the same weight."""
+    a = b = c = 0
+    x = [0, 0, 0]
+    y = [0, 0, 0]
+    for texel, index in zip(wide, indices):
+        w = BC6H_WEIGHTS[index]
+        a += (64 - w) * (64 - w)
+        b += (64 - w) * w
+        c += w * w
+        for k in range(3):
+            x[k] += (64 - w) * 64 * texel[k]
+            y[k] += w * 64 * texel[k]
+    determinant = a * c - b * b
+    if determinant == 0:
+        return None
+    ends = []
+    for numerators in ([x[k] * c - y[k] * b for k in range(3)], [a * y[k] - b * x[k] for k in range(3)]):
+        ends.append(tuple(min(1023, max(0, value // (64 * determinant))) for value in numerators))
+    return ends[0], ends[1]
+
+
+def bc6h_decoded(block):
+    """A block's sixteen texels' codes, each of three channels, as a reader decodes the mode of one
+    subset."""
+    bits = int.from_bytes(block, "little")
+    first = [bits >> (5 + 10 * i) & 1023 for i in range(3)]
+    second = [bits >> (35 + 10 * i) & 1023 for i in range(3)]
+    palette = bc6h_palette(first, second)
+    out = []
+    at = 65
+    for i in range(16):
+        width = 3 if i == 0 else 4
+        out.append(palette[bits >> at & (1 << width) - 1])
+        at += width
+    return out
+
+
+def hdr_tone(code):
+    """The half-float value of a code, mapped by x over one plus x to the unit range, so a figure
+    on it weighs a dark error and a bright one by how far each moves what is seen."""
+    value = struct.unpack("<e", struct.pack("<H", code))[0]
+    return value / (1.0 + value)
+
+
+def psnr_bc6h(width, height, values, blocks):
+    """The top level's error against its blocks on the tone-mapped values, in decibels with a peak
+    of one, over the picture's texels."""
+    total = 0.0
+    count = 0
+    for at, (texels, inside) in enumerate(hdr_blocks(width, height, values)):
+        decoded = bc6h_decoded(blocks[16 * at:16 * at + 16])
+        for texel, color, here in zip(texels, decoded, inside):
+            if here:
+                for a, b in zip(texel, color):
+                    total += (hdr_tone(a) - hdr_tone(b)) ** 2
+                    count += 1
+    return 99.0 if total == 0 else 10 * math.log10(count / total)
+
+
 def psnr(errors, count):
     return 99.0 if errors == 0 else 10 * math.log10(255 * 255 * count / errors)
 
@@ -1897,7 +2146,13 @@ def ktx2(format, levels, blocks):
     file, each level at a multiple of a block's sixteen bytes, as the format asks of levels kept as
     they are.
     """
-    width, height = levels[0].size
+    return ktx2_blocks(format, levels[0].size, blocks)
+
+
+def ktx2_blocks(format, size, blocks):
+    """The file ktx2 writes, for a picture of the size whose levels' blocks are given, the largest
+    first."""
+    width, height = size
     descriptor = data_format(format)
     pairs = [(b"KTXwriter", b"build/textures.py")]
     key_values = b""
@@ -1907,28 +2162,28 @@ def ktx2(format, levels, blocks):
         key_values += b"\0" * (-len(key_values) % 4)
 
     header_size = 12 + 9 * 4 + 4 * 4 + 2 * 8
-    index_size = 24 * len(levels)
+    index_size = 24 * len(blocks)
     descriptor_at = header_size + index_size
     key_values_at = descriptor_at + len(descriptor)
     data_at = key_values_at + len(key_values)
 
-    # The levels' bytes from the smallest to the largest, as the format lays them out.
-    offsets = [0] * len(levels)
+    # The blocks' bytes from the smallest to the largest, as the format lays them out.
+    offsets = [0] * len(blocks)
     at = data_at
-    for level in reversed(range(len(levels))):
+    for level in reversed(range(len(blocks))):
         at += -at % 16
         offsets[level] = at
         at += len(blocks[level])
 
     out = bytearray(b"\xabKTX 20\xbb\r\n\x1a\n")
-    out += struct.pack("<9I", format, 1, width, height, 0, 0, 1, len(levels), 0)
+    out += struct.pack("<9I", format, 1, width, height, 0, 0, 1, len(blocks), 0)
     out += struct.pack("<4I", descriptor_at, len(descriptor), key_values_at, len(key_values))
     out += struct.pack("<2Q", 0, 0)
-    for level in range(len(levels)):
+    for level in range(len(blocks)):
         out += struct.pack("<3Q", offsets[level], len(blocks[level]), len(blocks[level]))
     out += descriptor
     out += key_values
-    for level in reversed(range(len(levels))):
+    for level in reversed(range(len(blocks))):
         out += b"\0" * (offsets[level] - len(out))
         out += blocks[level]
     return bytes(out)
@@ -1949,6 +2204,9 @@ def data_format(format):
     elif format == BC5_UNORM:
         model, transfer = MODEL_BC5, TRANSFER_LINEAR
         samples = [(0, 63, 0), (64, 63, 1)]
+    elif format == BC6H_UFLOAT:
+        model, transfer = MODEL_BC6H, TRANSFER_LINEAR
+        samples = [(0, 127, 0x80)]
     else:
         model, transfer = MODEL_BC7, TRANSFER_SRGB if format == BC7_SRGB else TRANSFER_LINEAR
         samples = [(0, 127, 0)]
@@ -1958,7 +2216,9 @@ def data_format(format):
     block += struct.pack("<4B", 3, 3, 0, 0)
     block += struct.pack("<8B", 8 if format in (BC1_RGB_UNORM, BC1_RGB_SRGB, BC4_UNORM) else 16, 0, 0, 0, 0, 0, 0, 0)
     for offset, length, channel in samples:
-        block += struct.pack("<HBB4BII", offset, length, channel, 0, 0, 0, 0, 0, 0xFFFFFFFF)
+        # A float sample's range is minus one to the infinity, as the specification gives BC6H's.
+        lower, upper = (0xBF800000, 0x7F800000) if channel & 0x80 else (0, 0xFFFFFFFF)
+        block += struct.pack("<HBB4BII", offset, length, channel, 0, 0, 0, 0, lower, upper)
     return struct.pack("<I", 4 + len(block)) + block
 
 

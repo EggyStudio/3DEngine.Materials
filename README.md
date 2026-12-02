@@ -31,7 +31,7 @@ binds it by reading the values it gives into its own textures and materials.
 | `Prototypes` | The one table of prototype materials a level is blocked out with, seven parts of a level by name, their colors, the grid of a meter's cells with its lines and its `1m` mark, a prototype's picture tinted in linear light as a level editor shows it, and a prototype as a `MaterialDescription` |
 | `ColorSpace` | Whether a picture's red, green and blue are sRGB or linear, its alpha linear in either |
 | `Ktx2` | A KTX2 file's format, color space, size and levels, read from its bytes, the levels kept as they are |
-| `Ktx2Writer` | A picture of any size written as a KTX2 file of BC7 blocks in modes 6, 1 and 7, of BC1 of its red, green and blue, of BC3 of its red, green, blue and alpha, of BC5 of its red and green or of BC4 of its red, with all its levels, an sRGB color's averaged in linear light, a normal's renormalized and a surface's roughness widened by the slope variance they lose, the bytes `scripts/textures.py --encode` writes for the same picture, so a texture is made at run time without the script |
+| `Ktx2Writer` | A picture of any size written as a KTX2 file of BC7 blocks in modes 6, 1 and 7, of BC1 of its red, green and blue, of BC3 of its red, green, blue and alpha, of BC5 of its red and green, of BC4 of its red or, from half-precision floats, of BC6H of its red, green and blue, with all its levels, an sRGB color's averaged in linear light, a normal's renormalized and a surface's roughness widened by the slope variance they lose, the bytes `scripts/textures.py --encode` writes for the same picture, so a texture is made at run time without the script |
 | `PictureQuality` | The peak signal to noise ratio of a decoded picture against its source, whole or for the blocks of a BC7 picture written in each of its eight modes, the figure the encoder is read by |
 | `Texels` and `PictureFormat` | RGBA8, BC1, BC3, BC4, BC5 and BC7 in its eight modes, decoded to four bytes a texel, and BC6H in its fourteen modes, unsigned and signed, decoded to four halves a texel, as a GPU samples them |
 
@@ -50,6 +50,15 @@ Its color is BC1's to the byte, so it holds a ramp of alpha at 40.93 dB against 
 its color at 27.78 dB against BC7's 34.72, and an alpha of zero or 255 comes back exact. It earns
 its place by holding an alpha apart from the color, and not by size, so a picture of a graded
 alpha over a color along a line may take it, and one whose color is off a line stays in BC7.
+
+The writer's BC6H is 16 bytes a block, a picture of half-precision floats in one mode, a line of
+colors with two endpoints of ten bits and indices of four, fitted on the half-float bits, which run
+near a logarithm of the light. A negative or not-a-number value is written as zero and one past
+65504 as 65504. On the reference picture of a sun over a dark ground it reads 27.19 dB over all
+of it and 42.47 dB without its corner block, which holds a negative, a NaN, an infinity and 60000.
+It takes no other of BC6H's fourteen modes, so a block of two lines of colors keeps the error of
+one. `PictureQuality.PsnrHdr` takes the figure on x over one plus x, and `PictureQualityTests` holds the
+picture above it.
 
 The decoders give what Pillow's give for 412 blocks, every partition of BC7's and pictures whose
 sides are not multiples of four among them (`dotnet test Materials.Tests`, against the reference
@@ -207,7 +216,7 @@ Pillow, and its docstring gives the recipe.
 python3 -I scripts/textures.py <collection>/textures.json [names] [--sources DIR] [--out DIR]
 python3 -I scripts/textures.py --sample DIR
 python3 -I scripts/textures.py --repeat FILE DX DY
-python3 -I scripts/textures.py --encode RGBA WIDTH HEIGHT OUT [--linear] [--format bc7|bc5|bc4]
+python3 -I scripts/textures.py --encode RGBA WIDTH HEIGHT OUT [--linear] [--format bc7|bc5|bc4|bc3|bc1|bc6h]
 ```
 
 A source is a folder under `--sources`, the repository's root where none is given, and `--out`

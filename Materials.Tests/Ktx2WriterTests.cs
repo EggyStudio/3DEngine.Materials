@@ -378,6 +378,123 @@ public class Ktx2WriterTests
         Assert.True(Miss(Alpha(widened)) < Miss(Alpha(128)) * 0.8);
     }
 
+    // The reference pictures' texels, four little-endian halves each.
+    private static Half[] Halves(string name)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(Reference, "source", name));
+        return [.. Enumerable.Range(0, bytes.Length / 2).Select(at => BitConverter.ToHalf(bytes, at * 2))];
+    }
+
+    [Fact]
+    public void The_Writer_Writes_The_Scripts_Bytes_In_Bc6h_On_Sides_That_Halve_Evenly_And_Not()
+    {
+        var picture = Halves("hdr.rgbah");
+        var written = Ktx2Writer.EncodeHdr(picture, 22, 18);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "hdr-bc6h.ktx2")), written);
+        var read = Ktx2.Read(written);
+        Assert.Equal((PictureFormat.Bc6h, ColorSpace.Linear, 5), (read.Format, read.ColorSpace, read.Levels.Count));
+
+        var odd = Halves("hdr-odd.rgbah");
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "hdr-odd-bc6h.ktx2")), Ktx2Writer.EncodeHdr(odd, 7, 5));
+    }
+
+    [NeedsPillowFact]
+    public void The_Scripts_Bc6h_Writes_Its_References()
+    {
+        var folder = Directory.CreateTempSubdirectory("materials-bc6h-");
+        try
+        {
+            var picture = Path.Combine(folder.FullName, "hdr.ktx2");
+            Programs.Script("textures.py", "--encode", Path.Combine(Reference, "source", "hdr.rgbah"), "22", "18", picture, "--format", "bc6h", "--linear");
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "hdr-bc6h.ktx2")), File.ReadAllBytes(picture));
+            var odd = Path.Combine(folder.FullName, "odd.ktx2");
+            Programs.Script("textures.py", "--encode", Path.Combine(Reference, "source", "hdr-odd.rgbah"), "7", "5", odd, "--format", "bc6h", "--linear");
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "hdr-odd-bc6h.ktx2")), File.ReadAllBytes(odd));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_Bc6h_File_Carries_Its_Format_Descriptor_For_Unsigned_Floats()
+    {
+        var file = Ktx2Writer.EncodeHdr(Halves("hdr-odd.rgbah"), 7, 5);
+        Assert.Equal(143u, BitConverter.ToUInt32(file, 12));
+        // The descriptor's color model is 133, BC6H, its one sample 128 bits wide, stored as 127
+        // and flagged as a float, with the limits of an unsigned float's range.
+        var dfd = (int)BitConverter.ToUInt32(file, 48);
+        Assert.Equal(133, file[dfd + 12]);
+        Assert.Equal(127, file[dfd + 28 + 2]);
+        Assert.Equal(0x80, file[dfd + 28 + 3]);
+        Assert.Equal(0xBF800000u, BitConverter.ToUInt32(file, dfd + 28 + 8));
+        Assert.Equal(0x7F800000u, BitConverter.ToUInt32(file, dfd + 28 + 12));
+    }
+
+    [Fact]
+    public void A_Picture_Of_One_Light_Round_Trips_To_The_Light_Within_The_Formats_Step()
+    {
+        // A flat picture of 0.5, 2 and 300 is one color every texel, which the endpoints reach to
+        // within a ten bit step, a thousandth of the largest half of the 16 bit number they scale.
+        var halves = new Half[8 * 8 * 4];
+        for (int at = 0; at < 64; at++)
+        {
+            halves[at * 4] = (Half)0.5f;
+            halves[at * 4 + 1] = (Half)2f;
+            halves[at * 4 + 2] = (Half)300f;
+            halves[at * 4 + 3] = Half.One;
+        }
+
+        var read = Ktx2.Read(Ktx2Writer.EncodeHdr(halves, 8, 8));
+        Assert.Equal(4, read.Levels.Count);
+        for (int level = 0; level < 4; level++)
+        {
+            var decoded = read.DecodeHdr(level);
+            for (int at = 0; at < decoded.Length; at += 4)
+            {
+                Assert.InRange((double)decoded[at], 0.49, 0.51);
+                Assert.InRange((double)decoded[at + 1], 1.95, 2.05);
+                Assert.InRange((double)decoded[at + 2], 290.0, 310.0);
+                Assert.Equal(Half.One, decoded[at + 3]);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_Value_Bc6h_Cannot_Hold_Is_Written_As_The_Nearest_One_It_Can()
+    {
+        // Negative and not-a-number values are zero and infinity and the largest half is 65504, so
+        // the two flat pictures decode to the same floats the clamped values would.
+        var low = new Half[4 * 4 * 4];
+        var high = new Half[4 * 4 * 4];
+        for (int at = 0; at < 16; at++)
+        {
+            low[at * 4] = (Half)(-3f);
+            low[at * 4 + 1] = Half.NaN;
+            low[at * 4 + 2] = Half.NegativeInfinity;
+            high[at * 4] = Half.PositiveInfinity;
+            high[at * 4 + 1] = (Half)65504f;
+            high[at * 4 + 2] = Half.MaxValue;
+        }
+
+        foreach (var (picture, expected) in new[] { (low, 0.0), (high, 65504.0) })
+        {
+            var decoded = Ktx2.Read(Ktx2Writer.EncodeHdr(picture, 4, 4)).DecodeHdr();
+            for (int at = 0; at < decoded.Length; at += 4)
+                for (int c = 0; c < 3; c++) Assert.Equal(expected, (double)decoded[at + c], 1.0);
+        }
+    }
+
+    [Fact]
+    public void A_Bc6h_Picture_Of_The_Wrong_Size_Is_Refused()
+    {
+        Assert.Throws<ArgumentException>(() => Ktx2Writer.EncodeHdr(new Half[4 * 4 * 4 - 1], 4, 4));
+        Assert.Throws<ArgumentException>(() => Ktx2Writer.EncodeHdr([], 0, 4));
+        Assert.Throws<ArgumentException>(() => Ktx2Writer.EncodeHdr([], 4, -1));
+        Assert.Throws<ArgumentNullException>(() => Ktx2Writer.EncodeHdr(null!, 4, 4));
+    }
+
     [Theory]
     [InlineData(0, 16)]
     [InlineData(16, -4)]

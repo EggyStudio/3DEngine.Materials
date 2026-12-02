@@ -37,6 +37,38 @@ public class PictureQualityTests
     }
 
     [Fact]
+    public void An_Error_In_The_Dark_Weighs_More_Than_The_Same_Step_In_The_Light_In_The_Hdr_Figure()
+    {
+        // 0.01 to 0.02 moves x over one plus x by about 0.0098, and 100 to 100.01 by a hundred
+        // thousandth of that.
+        Half[] source = [(Half)0.01f, (Half)0.01f, (Half)0.01f, Half.One];
+        Half[] dark = [(Half)0.02f, (Half)0.02f, (Half)0.02f, Half.One];
+        Half[] light = [(Half)100f, (Half)100f, (Half)100f, Half.One];
+        Half[] lighter = [(Half)101f, (Half)101f, (Half)101f, Half.One];
+        Assert.True(PictureQuality.PsnrHdr(source, dark) < PictureQuality.PsnrHdr(light, lighter));
+        Assert.Equal(-20.0 * Math.Log10(0.02 / 1.02 - 0.01 / 1.01), PictureQuality.PsnrHdr(source, dark), 0.01);
+    }
+
+    [Fact]
+    public void The_Hdr_Figure_Leaves_Out_The_Alpha_And_Reads_A_Value_Bc6h_Cannot_Hold_As_The_Nearest_It_Can()
+    {
+        Half[] source = [Half.PositiveInfinity, (Half)(-1f), Half.NaN, Half.One];
+        Half[] held = [Half.MaxValue, Half.Zero, Half.Zero, Half.Zero];
+        Assert.Equal(double.PositiveInfinity, PictureQuality.PsnrHdr(source, held));
+    }
+
+    [Fact]
+    public void A_Bc6h_Picture_The_Writer_Wrote_Reads_Above_Its_Figure()
+    {
+        // The reference picture of a sun over a dark ground, read at the figure the writer reaches
+        // today, a half decibel under it so a change that costs more than that shows.
+        var bytes = File.ReadAllBytes(Path.Combine(Repository.References, "encoder", "source", "hdr.rgbah"));
+        var source = Enumerable.Range(0, bytes.Length / 2).Select(at => BitConverter.ToHalf(bytes, at * 2)).ToArray();
+        var decoded = Ktx2.Read(Ktx2Writer.EncodeHdr(source, 22, 18)).DecodeHdr();
+        Assert.InRange(PictureQuality.PsnrHdr(source, decoded), 26.7, double.PositiveInfinity);
+    }
+
+    [Fact]
     public void Mismatched_Pictures_Are_Refused()
     {
         Assert.Throws<ArgumentException>(() => PictureQuality.Psnr(new byte[8], new byte[4]));
@@ -44,6 +76,8 @@ public class PictureQualityTests
         Assert.Throws<ArgumentException>(() => PictureQuality.Psnr(new byte[4], new byte[4], 0));
         Assert.Throws<ArgumentException>(() => PictureQuality.Psnr(new byte[4], new byte[4], 5));
         Assert.Throws<ArgumentException>(() => PictureQuality.Bc7ByMode(new byte[4], new byte[16], 4, 4));
+        Assert.Throws<ArgumentException>(() => PictureQuality.PsnrHdr(new Half[8], new Half[4]));
+        Assert.Throws<ArgumentException>(() => PictureQuality.PsnrHdr(new Half[6], new Half[6]));
     }
 
     [Fact]

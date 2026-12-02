@@ -292,9 +292,11 @@ class Ktx2Writer                                         // A picture written as
 byte[] Encode(byte[] rgba, int width, int height, ColorSpace colorSpace);  // A picture as a KTX2 file of BC7 blocks with all its levels
 byte[] Encode(byte[] rgba, int width, int height, PictureFormat format, ColorSpace colorSpace);  // A picture as a KTX2 file of BC7, of BC1 of its opaque color at half BC7's size, of BC3 of its color and alpha at BC7's size, of BC5 of its red and green as a normal holds them, or of BC4 of its red as a depth does, with all its levels
 byte[] EncodeSurface(byte[] surface, byte[] normal, int width, int height);  // A surface as a KTX2 file of BC7, linear, with all its levels, its roughness in green at each level widened by the slope variance the normal map's levels lose, as scripts/textures.py writes a surface beside the normal map of the same size
+byte[] EncodeHdr(Half[] rgba, int width, int height);    // A picture of half-precision floats as a KTX2 file of unsigned BC6H blocks with all its levels, the bytes scripts/textures.py --format bc6h writes for the same picture
 
-class PictureQuality                                     // How near a picture decoded from blocks comes to the picture it was encoded from, as a peak signal to noise ratio, whole or for the blocks written in each BC7 mode
+class PictureQuality                                     // How near a picture decoded from blocks comes to the picture it was encoded from, as a peak signal to noise ratio, whole, for the blocks written in each BC7 mode, or for BC6H's floats
 double Psnr(ReadOnlySpan<byte> source, ReadOnlySpan<byte> decoded, int channels = 4);  // The peak signal to noise ratio of a decoded picture against its source, over the first channels of each texel
+double PsnrHdr(ReadOnlySpan<Half> source, ReadOnlySpan<Half> decoded);  // The peak signal to noise ratio of a picture of half-precision floats decoded from BC6H against its source, taken on the values mapped by x over one plus x, over the red, green and blue of each texel
 (int Blocks, double Psnr)[] Bc7ByMode(ReadOnlySpan<byte> source, ReadOnlySpan<byte> blocks, int width, int height);  // The figure of the blocks of a BC7 picture written in each of the eight modes, taken against the source over the texels those blocks hold
 
 class Texels                                             // A picture's texels in a PictureFormat, their size and their decoding to four bytes a texel

@@ -86,6 +86,13 @@ and as the difference of each texel in gray, 48 times over, so 6140 of 6144 texe
 differ by one level, 3 in mode 3 and 1 in mode 4, and the signed format, which Pillow misreads for
 negatives, is held to a port of bcdec by the tests.
 
+![](.github/assets/readings/2026-12-02-item-9-bc6h-encoder.webp)
+A picture of a sun over a dark ground on a white ground, its source, its decode from the writer's
+BC6H and the error of each texel in gray, 8 times over, so the top reads 27.19 dB with a block of a
+negative, a NaN, an infinity and 60000 in its corner and 42.47 dB without it, the levels below read
+27.01, 22.18, 38.44 dB and a single texel 94.04 dB, in 688 bytes of blocks against the 3168 bytes of
+the top as halves.
+
 ## 2026-11-22
 
 ![](.github/assets/readings/2026-11-22-item-4-spheres.webp)

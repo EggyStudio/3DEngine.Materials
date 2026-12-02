@@ -2,7 +2,7 @@ namespace Materials;
 
 /// <summary>
 /// How near a picture decoded from blocks comes to the picture it was encoded from, as a peak
-/// signal to noise ratio, whole or for the blocks written in each BC7 mode.
+/// signal to noise ratio, whole, for the blocks written in each BC7 mode, or for BC6H's floats.
 /// </summary>
 /// <remarks>
 /// The figure is 10 log10 of 255 squared over the mean of the squared differences, in decibels, so
@@ -34,6 +34,48 @@ public static class PictureQuality
         for (int at = 0; at < source.Length; at += 4)
             sum.Add(source.Slice(at, 4), decoded.Slice(at, 4), channels);
         return sum.Psnr();
+    }
+
+    /// <summary>
+    /// The peak signal to noise ratio of a picture of half-precision floats decoded from BC6H
+    /// against its source, taken on the values mapped by x over one plus x, over the red, green and
+    /// blue of each texel.
+    /// </summary>
+    /// <param name="source">The source texels, four halves each.</param>
+    /// <param name="decoded">The decoded texels, four halves each, of the same count.</param>
+    /// <returns>The figure in decibels, with a peak of one, or infinity where the two are
+    /// equal.</returns>
+    /// <remarks>
+    /// A byte's figure takes its peak from the byte's range, and a half's range reaches 65504, so
+    /// the values are mapped to the unit range first, where an error in a dark texel weighs about
+    /// what it does to the picture seen, not the little it does to the light. A source value BC6H
+    /// cannot hold, a negative or not-a-number one, is read as zero, and one past 65504 as 65504,
+    /// as the writer writes them. The alpha is not compared, since the format holds none.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The two are not the same length, or not a multiple of
+    /// four halves.</exception>
+    public static double PsnrHdr(ReadOnlySpan<Half> source, ReadOnlySpan<Half> decoded)
+    {
+        if (source.Length != decoded.Length || source.Length % 4 != 0)
+            throw new ArgumentException($"The pictures hold {source.Length} and {decoded.Length} halves, and must hold the same, a multiple of four.", nameof(decoded));
+
+        double total = 0.0;
+        long count = 0;
+        for (int at = 0; at < source.Length; at += 4)
+            for (int c = 0; c < 3; c++, count++)
+            {
+                double difference = Tone((double)source[at + c]) - Tone((double)decoded[at + c]);
+                total += difference * difference;
+            }
+
+        return total == 0.0 ? double.PositiveInfinity : 10.0 * Math.Log10(count / total);
+    }
+
+    // A value held to BC6H's range and mapped to the unit range.
+    private static double Tone(double value)
+    {
+        double held = Bc6hEncoder.Clamp(value);
+        return held / (1.0 + held);
     }
 
     /// <summary>

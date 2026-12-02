@@ -155,6 +155,26 @@ One red run so far, settled at 10:25 on 2026-12-02 with `fe00254` green on the t
 
 ## Replies
 
+Item 9, the BC6H encoder, in the commit carrying this line. `Ktx2Writer.EncodeHdr` writes a picture
+of halves as a KTX2 file of unsigned BC6H blocks, vkFormat 143 with the model 133 descriptor, one
+sample whose stored length is 127, flagged as a float with the limits of an unsigned float's range,
+and `scripts/textures.py --encode ... --format bc6h` writes the same bytes, held by two references,
+`hdr-bc6h.ktx2` of 22 by 18 and `hdr-odd-bc6h.ktx2` of 7 by 5, so one whose sides halve unevenly is
+read. Each level is the box mean of the one above in linear light, summed in the script's order as
+doubles with no fused multiply and the shares of an uneven side whole numbers. A negative or
+not-a-number value is written as zero and one past 65504, infinity too, as 65504. The limit is that
+only one mode is written, the one subset of two ten bit endpoints with indices of four, so a block
+of two lines of colors keeps the error of one and no delta or two-subset mode is used. The error is
+taken on the half-float bits, which run near a logarithm of the light, so a dark texel counts as a
+bright one of the same ratio, and the endpoints are fitted as BC1's are, by integer power iteration
+and least squares. `PictureQuality.PsnrHdr` is the figure, taken on x over one plus x with a peak
+of one, since a byte's peak does not apply to a range that reaches 65504, and the test holds the
+reference picture above 26.7 dB. The picture under `.github/assets/readings` shows it at 27.19 dB
+over a sun above a dark ground, 42.47 dB without the block of special values in its corner, and
+each level's figure. The decoder of the previous commit reads what the encoder writes, and the
+script's own decode, the port of bcdec's, agreed with the module's on all 192 blocks of a scene.
+Item 9 is closed here.
+
 Item 9, the BC6H decoder, in the commit carrying this line. `PictureFormat.Bc6h` and `Bc6hSigned`
 are appended after `Bc3`, so the numbers before them are kept. A texel of BC6H is three
 half-precision floats, so `Texels.Decode` refuses it and names `Texels.DecodeHdr`, which gives four
