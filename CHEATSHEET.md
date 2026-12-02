@@ -111,6 +111,7 @@ BandValues Absorption { get; init; }                     // The share of energy 
 BandValues ReductionIndex { get; init; }                 // The sound reduction index in decibels in each band, zero or more
 float ReferenceThickness { get; init; }                  // The thickness in meters the reduction index was measured at, above zero
 float Scattering { get; init; }                          // The share of sent-back energy that is scattered, zero to one
+float? LossFactor { get; init; }                         // The loss factor of the material's own vibration, above zero, or null where no source gives one
 IReadOnlyList<string> Problems();                        // Each rule the sound breaks, a sentence each, or none
 
 record MaterialBody                                      // What a thing made of the surface is as a body, how heavy, how rough, how lively and how stiff
@@ -161,6 +162,50 @@ float Thickness { get; init; }                           // The thickness in met
 IReadOnlyList<float?> ReductionIndex { get; init; }      // The decibels the wall holds back in each of the eight bands from 63 to 8,000 Hz, null where the source gives none
 bool IsGiven(int band);                                  // Whether the source gives a band
 BandValues ToBandValues();                               // The row as a BandValues, which holds a number in every band, so a row that leaves a band not given is refused
+
+class PublishedLoss                                      // Loss factors that a published table gives for building materials and metals, each row naming its source and, where the sound rows hold the same material, which row that is
+string Source = "https://www.vibrationdata.com/tutorials_alt/damping.pdf";  // The page every row was read from
+IReadOnlyList<LossRow> Rows { get; }                     // The rows, each a material and a kind of wave as its source labels them
+LossRow? Find(string name, string wave = "not stated");  // The row of a material and a kind of wave, or nothing where none is given
+LossRow? ForSoundRow(string soundRow);                   // The row that stands for a sound row, or nothing where the table has none
+
+record LossRow                                           // A material's loss factor as a published table gives it
+LossRow(string Name, string Source, string Wave, float Low, float High, string? SoundRow);
+string Name { get; init; }                               // The material, by the label its source gives it, in lower case
+string Source { get; init; }                             // Where the figure was read, a page's address and the table in it
+string Wave { get; init; }                               // The kind of wave the figure is of, "flexural" or "longitudinal", or "not stated" where the source does not say
+float Low { get; init; }                                 // The least loss factor the source prints, above zero
+float High { get; init; }                                // The greatest loss factor the source prints, the same as Low where it prints one figure
+string? SoundRow { get; init; }                          // The label of the sound row this material is, or null where no row of PublishedAbsorption or PublishedReduction is made of it
+float Value { get; }                                     // The loss factor to use, the figure itself where the source prints one and the geometric mean of the two ends where it prints a range
+
+class PublishedMetals                                    // The reflectance at normal incidence that one published table gives for eight metals, as the base color of a metallic material
+string Source = "https://google.github.io/filament/Filament.md.html";  // The page every row was read from
+IReadOnlyList<MetalRow> Rows { get; }                    // The rows, each a metal by the label its source gives it
+MetalRow? Find(string name);                             // The row of a label, or nothing where the table has none
+
+record MetalRow                                          // A metal's reflectance at normal incidence as a published table gives it
+MetalRow(string Name, string Source, Vector3 Color);
+string Name { get; init; }                               // The metal, by the label its source gives it, in lower case
+string Source { get; init; }                             // Where the figures were read, a page's address
+Vector3 Color { get; init; }                             // The reflectance in red, green and blue, each from zero to one, sRGB encoded as a base color is
+Vector3 Linear { get; }                                  // The reflectance in linear light, each channel decoded from sRGB, which is the F0 a SurfaceResponse function takes
+
+class PublishedRoughness                                 // The roughness that a published fit of measured metals gives for six of them, as the Beckmann slope the fit printed and the GGX roughness that matches its lobe
+string Source = "J. Ngan, F. Durand and W. Matusik, Experimental Analysis of BRDF Models, Eurographics Symposium on Rendering 2005, supplement Complete Fitting Results";  // The document every row was read from
+IReadOnlyList<RoughnessRow> Rows { get; }                // The rows, each a metal by the name its source gives it
+RoughnessRow? Find(string name);                         // The row of a name, or nothing where the source has none
+float GgxAlpha(float slope);                             // The GGX alpha whose lobe lies nearest a Beckmann lobe of a slope, by the fit the remarks describe
+double Misfit(double alpha, double slope);               // The mean squared difference of the cube roots of the GGX and the Beckmann distributions, over the half angles from zero to twice the slope, 201 of them
+
+record RoughnessRow                                      // A metal's roughness as a published fit gives it
+RoughnessRow(string Name, string Source, float BeckmannSlope, float FitError);
+string Name { get; init; }                               // The material, by the name its source gives it
+string Source { get; init; }                             // Where the figures were read, a document and the place in it
+float BeckmannSlope { get; init; }                       // The slope m of the Cook-Torrance fit, above zero
+float FitError { get; init; }                            // The error the source prints for that fit
+float Alpha { get; }                                     // The GGX alpha that matches the lobe, as GgxAlpha fits it
+float Roughness { get; }                                 // The roughness to give a material, the square root of Alpha since Alpha squares it
 
 class MaterialFile                                       // A material as a JSON file of its own beside its pictures, so a folder of materials stands without a glTF to carry them
 string Format = "material/1";                            // The value of the file's format

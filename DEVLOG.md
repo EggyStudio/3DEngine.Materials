@@ -93,6 +93,12 @@ negative, a NaN, an infinity and 60000 in its corner and 42.47 dB without it, th
 27.01, 22.18, 38.44 dB and a single texel 94.04 dB, in 688 bytes of blocks against the 3168 bytes of
 the top as halves.
 
+![](.github/assets/readings/2026-12-02-item-10-published-metals.webp)
+Eight metals lit by the F0 Filament publishes, gold and copper and brass warm, silver and aluminum
+near neutral, and six spheres of one F0 whose roughness is the GGX alpha fitted to the Ngan metals,
+so aluminium, brass, chrome, chrome-steel and steel hold a highlight of about 0.08 in roughness and
+nickel, at a slope of 0.0424, a wider one at 0.200.
+
 ## 2026-11-22
 
 ![](.github/assets/readings/2026-11-22-item-4-spheres.webp)

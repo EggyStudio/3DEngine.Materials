@@ -11,7 +11,9 @@ namespace Materials;
 /// reduction index R in decibels of a wall of the surface at <see cref="ReferenceThickness"/>, the
 /// thickness the measurement was made at, in meters, so an engine that builds a wall of another
 /// thickness scales it by a law of its own. <see cref="Scattering"/> is the share of the sent-back
-/// energy that leaves in no mirror direction, from zero to one.
+/// energy that leaves in no mirror direction, from zero to one. <see cref="LossFactor"/> is how
+/// fast a struck body's own vibration dies away, the energy it loses in a radian of its cycle as a
+/// share of the energy it holds, which is twice its viscous damping ratio.
 /// </para>
 /// <para>
 /// The module gives the numbers and takes no part in any acoustic model that uses them.
@@ -25,6 +27,17 @@ namespace Materials;
 /// <param name="Scattering">The share of sent-back energy that is scattered, zero to one.</param>
 public sealed record MaterialSound(BandValues Absorption, BandValues ReductionIndex, float ReferenceThickness, float Scattering)
 {
+    /// <summary>
+    /// The loss factor of the material's own vibration, above zero, or <c>null</c> where no source
+    /// gives one.
+    /// </summary>
+    /// <remarks>
+    /// A struck body's amplitude falls off at half of it times the angular frequency. It is one
+    /// number and not a band, since a source such as <see cref="PublishedLoss"/> gives one figure
+    /// for a material and none for a band.
+    /// </remarks>
+    public float? LossFactor { get; init; }
+
     /// <summary>Each rule the sound breaks, a sentence each, or none.</summary>
     public IReadOnlyList<string> Problems()
     {
@@ -43,6 +56,8 @@ public sealed record MaterialSound(BandValues Absorption, BandValues ReductionIn
             problems.Add($"{nameof(ReferenceThickness)} is {ReferenceThickness}, where a finite number above zero belongs.");
         if (!(Scattering >= 0 && Scattering <= 1))
             problems.Add($"{nameof(Scattering)} is {Scattering}, where 0 to 1 belongs.");
+        if (LossFactor is { } loss && !(loss > 0 && float.IsFinite(loss)))
+            problems.Add($"{nameof(LossFactor)} is {loss}, where a finite number above zero belongs.");
         return problems;
     }
 }

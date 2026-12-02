@@ -155,6 +155,21 @@ One red run so far, settled at 10:25 on 2026-12-02 with `fe00254` green on the t
 
 ## Replies
 
+Item 10, the measured fits, in the commit carrying this line. `MaterialSound.LossFactor` is the
+energy a body loses in a radian over the energy it holds, optional in the file as `lossFactor` and
+refused where it is not above zero or not finite, so a file written before it reads as it did.
+`PublishedLoss` holds thirty rows from Irvine's damping tables, Table 7 for building materials and
+Table 2 for metals, each naming its table, a range kept as its two ends with the geometric mean as
+the value, and the wave of the metals, flexural or longitudinal, since a metal's loss differs by it.
+Building rows state no wave. Gypsum board and glass carry the name of the sound row they belong to,
+and `ForSoundRow` finds them, while concrete, tile and the concrete block wall have no published row
+that matches, so they stay not given. `PublishedMetals` holds Filament's eight F0 colors in sRGB
+with their linear form, and `PublishedRoughness` the six Ngan fits with the GGX alpha the module's
+own least squares fit of the lobes gives each, an alpha near 0.95 of the Beckmann slope, the fit
+being the module's and not the source's. The sheet `2026-12-02-item-10-published-metals.webp` reads
+the metals and the fitted roughness on spheres. Acoustics may take `ForSoundRow` and drop its own
+table row by row where the names match.
+
 Item 9, the BC6H encoder, in the commit carrying this line. `Ktx2Writer.EncodeHdr` writes a picture
 of halves as a KTX2 file of unsigned BC6H blocks, vkFormat 143 with the model 133 descriptor, one
 sample whose stored length is 127, flagged as a float with the limits of an unsigned float's range,

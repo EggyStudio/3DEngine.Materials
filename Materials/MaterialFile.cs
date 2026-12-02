@@ -22,9 +22,11 @@ namespace Materials;
 /// <c>sound</c> and <c>body</c> are optional objects, left out where the material says none. A
 /// <c>sound</c> holds <c>absorption</c> and <c>reductionIndex</c> as arrays of eight numbers for
 /// the octave bands from 63 to 8,000 Hz, <c>referenceThickness</c> in meters and
-/// <c>scattering</c>. A <c>body</c> holds <c>density</c>, <c>friction</c>, <c>bounce</c> and
-/// <c>hardness</c>. Each field of a part is given, since no value stands for a surface whose sound
-/// or body is unsaid.
+/// <c>scattering</c>, and may hold <c>lossFactor</c>. A <c>body</c> holds <c>density</c>,
+/// <c>friction</c>, <c>bounce</c> and <c>hardness</c>. Each field of a part is given, since no
+/// value stands for a surface whose sound or body is unsaid. The one exception is
+/// <c>lossFactor</c>, which is left out where no source gives one and is not written where it is
+/// not set.
 /// </para>
 /// <para>
 /// A picture's path in the file is relative to the file's folder and joined to it on reading, with
@@ -191,6 +193,7 @@ public static class MaterialFile
                 Numbers(writer, "reductionIndex", sound.ReductionIndex.ToArray());
                 writer.WriteNumber("referenceThickness", sound.ReferenceThickness);
                 writer.WriteNumber("scattering", sound.Scattering);
+                if (sound.LossFactor is { } loss) writer.WriteNumber("lossFactor", loss);
                 writer.WriteEndObject();
             }
 
@@ -212,14 +215,17 @@ public static class MaterialFile
 
     private static MaterialSound SoundOf(JsonElement sound, string path)
     {
-        Exactly(sound, path, "sound", "absorption", "reductionIndex", "referenceThickness", "scattering");
+        Exactly(sound, path, "sound", ["absorption", "reductionIndex", "referenceThickness", "scattering"], ["lossFactor"]);
         try
         {
             return new MaterialSound(
                 BandValues.FromElement(sound.GetProperty("absorption"), "the sound's absorption"),
                 BandValues.FromElement(sound.GetProperty("reductionIndex"), "the sound's reductionIndex"),
                 Required(sound, "referenceThickness", "sound", path),
-                Required(sound, "scattering", "sound", path));
+                Required(sound, "scattering", "sound", path))
+            {
+                LossFactor = sound.TryGetProperty("lossFactor", out _) ? Required(sound, "lossFactor", "sound", path) : null,
+            };
         }
         catch (InvalidDataException broken)
         {
@@ -229,18 +235,20 @@ public static class MaterialFile
 
     private static MaterialBody BodyOf(JsonElement body, string path)
     {
-        Exactly(body, path, "body", "density", "friction", "bounce", "hardness");
+        Exactly(body, path, "body", ["density", "friction", "bounce", "hardness"], []);
         return new MaterialBody(
             Required(body, "density", "body", path), Required(body, "friction", "body", path),
             Required(body, "bounce", "body", path), Required(body, "hardness", "body", path));
     }
 
-    // A part's object holds exactly its fields, so a misspelled one is no silent default.
-    private static void Exactly(JsonElement part, string path, string name, params string[] fields)
+    // A part's object holds exactly its fields and may hold its optional ones, so a misspelled one
+    // is no silent default.
+    private static void Exactly(JsonElement part, string path, string name, string[] fields, string[] optional)
     {
         if (part.ValueKind != JsonValueKind.Object) throw Fault(path, $"gives {name} as no object");
         foreach (var property in part.EnumerateObject())
-            if (!fields.Contains(property.Name)) throw Fault(path, $"gives {name} a field {property.Name}, where {string.Join(", ", fields)} belong");
+            if (!fields.Contains(property.Name) && !optional.Contains(property.Name))
+                throw Fault(path, $"gives {name} a field {property.Name}, where {string.Join(", ", fields.Concat(optional))} belong");
         foreach (var field in fields)
             if (!part.TryGetProperty(field, out _)) throw Fault(path, $"gives {name} no {field}");
     }

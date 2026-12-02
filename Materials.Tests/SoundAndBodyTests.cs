@@ -221,4 +221,215 @@ public class SoundAndBodyTests
         var complete = new ReductionRow("x", "y", 0.1f, [1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f]);
         Assert.Equal(new BandValues([1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f]), complete.ToBandValues());
     }
+
+    [Fact]
+    public void A_Loss_Factor_Is_Written_Only_Where_Set_And_Read_Again_The_Same()
+    {
+        var withLoss = new MaterialDescription { Sound = Sound with { LossFactor = 0.006f } };
+        var text = MaterialFile.Write(withLoss, "a.material.json");
+        Assert.Contains("\"lossFactor\": 0.006", text);
+        Assert.Equal(withLoss, MaterialFile.Read(text, "a.material.json"));
+        Assert.NotEqual(withLoss, new MaterialDescription { Sound = Sound });
+        Assert.DoesNotContain("lossFactor", MaterialFile.Write(new MaterialDescription { Sound = Sound }, "a.material.json"));
+        Assert.Null(Sound.LossFactor);
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(-0.1f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void A_Loss_Factor_Not_Above_Zero_Is_Refused(float loss)
+    {
+        Assert.Empty((Sound with { LossFactor = 0.01f }).Problems());
+        Assert.Contains((Sound with { LossFactor = loss }).Problems(), problem => problem.StartsWith("LossFactor"));
+    }
+
+    [Fact]
+    public void A_File_Is_Refused_For_A_Loss_Factor_That_Is_No_Number()
+    {
+        const string Bands = "[0, 0, 0, 0, 0, 0, 0, 0]";
+        var sound = "\"absorption\": " + Bands + ", \"reductionIndex\": " + Bands + ", \"referenceThickness\": 0.1, \"scattering\": 0.1";
+        string Wrapped(string extra) => "{\"format\": \"material/1\", \"sound\": {" + sound + extra + "}}";
+        Assert.Equal(0.02f, MaterialFile.Read(Wrapped(", \"lossFactor\": 0.02"), "a.material.json").Sound!.LossFactor);
+        var fault = Assert.Throws<InvalidDataException>(() => MaterialFile.Read(Wrapped(", \"lossFactor\": \"x\""), "a.material.json"));
+        Assert.Contains("lossFactor as no number", fault.Message);
+        fault = Assert.Throws<InvalidDataException>(() => MaterialFile.Read(Wrapped(", \"lossFactor\": 0"), "a.material.json"));
+        Assert.Contains("LossFactor is 0", fault.Message);
+    }
+
+    // Each row's figures are those of Table 7 and Table 2 of the document PublishedLoss.Source
+    // names, copied from it as printed, a range as its two ends.
+    [Fact]
+    public void The_Loss_Table_Holds_Each_Row_To_The_Figures_Of_Its_Source()
+    {
+        (string Name, string Wave, float Low, float High)[] source =
+        [
+            ("asbestos concrete", "not stated", 0.7e-2f, 2e-2f),
+            ("asphalt, modulus 7.7e+10 dyne/cm2", "not stated", 0.38f, 0.38f),
+            ("asphalt, modulus 12e+10 dyne/cm2", "not stated", 0.21f, 0.21f),
+            ("asphalt, modulus 21e+10 dyne/cm2", "not stated", 0.055f, 0.055f),
+            ("oak", "not stated", 1e-2f, 1e-2f),
+            ("fiber mats", "not stated", 0.1f, 0.1f),
+            ("fir", "not stated", 8e-3f, 8e-3f),
+            ("felt", "not stated", 6e-2f, 6e-2f),
+            ("gypsum board", "not stated", 6e-3f, 6e-3f),
+            ("glass", "not stated", 0.6e-3f, 2e-3f),
+            ("pressed-wood panels", "not stated", 1e-2f, 3e-2f),
+            ("plaster", "not stated", 2e-2f, 5e-2f),
+            ("cork", "not stated", 0.13f, 0.17f),
+            ("light concrete", "not stated", 1.5e-2f, 1.5e-2f),
+            ("plexiglas", "not stated", 2e-2f, 4e-2f),
+            ("porous concrete", "not stated", 1e-2f, 1e-2f),
+            ("sand, dry", "not stated", 0.06f, 0.12f),
+            ("dense concrete", "not stated", 4e-3f, 8e-3f),
+            ("plywood", "not stated", 1.3e-2f, 1.3e-2f),
+            ("brick", "not stated", 1e-2f, 2e-2f),
+            ("aluminum", "flexural", 1e-4f, 1e-4f),
+            ("aluminum", "longitudinal", 0.3e-5f, 10e-5f),
+            ("iron", "flexural", 2e-4f, 6e-4f),
+            ("iron", "longitudinal", 1e-4f, 4e-4f),
+            ("gold", "longitudinal", 3e-4f, 3e-4f),
+            ("copper, polycrystalline", "flexural", 2e-3f, 2e-3f),
+            ("copper, polycrystalline", "longitudinal", 2e-3f, 2e-3f),
+            ("brass", "longitudinal", 0.2e-3f, 1e-3f),
+            ("silver", "longitudinal", 4e-4f, 4e-4f),
+            ("steel", "longitudinal", 0.2e-4f, 3e-4f),
+        ];
+        Assert.Equal(source.Select(row => (row.Name, row.Wave)), PublishedLoss.Rows.Select(row => (row.Name, row.Wave)));
+        foreach (var (name, wave, low, high) in source)
+        {
+            var row = PublishedLoss.Find(name, wave)!;
+            Assert.StartsWith(PublishedLoss.Source, row.Source);
+            Assert.Equal(low, row.Low);
+            Assert.Equal(high, row.High);
+            Assert.True(0 < row.Low && row.Low <= row.Value && row.Value <= row.High);
+        }
+
+        Assert.Contains("Table 7", PublishedLoss.Find("glass")!.Source);
+        Assert.Contains("Table 2", PublishedLoss.Find("steel", "longitudinal")!.Source);
+    }
+
+    [Fact]
+    public void A_Loss_Figure_The_Source_Prints_As_A_Bound_Or_Leaves_Blank_Is_No_Row()
+    {
+        Assert.Null(PublishedLoss.Find("steel", "flexural"));
+        Assert.Null(PublishedLoss.Find("brass", "flexural"));
+        Assert.Null(PublishedLoss.Find("silver", "flexural"));
+        Assert.Null(PublishedLoss.Find("nickel", "flexural"));
+        Assert.Null(PublishedLoss.Find("lead (including antimony)", "flexural"));
+        Assert.Null(PublishedLoss.Find("glass", "flexural"));
+    }
+
+    [Fact]
+    public void A_Range_Is_Held_At_The_Geometric_Mean_Of_Its_Ends_And_A_Figure_At_Itself()
+    {
+        Assert.Equal(6e-3f, PublishedLoss.Find("gypsum board")!.Value);
+        Assert.Equal(MathF.Sqrt(4e-3f * 8e-3f), PublishedLoss.Find("dense concrete")!.Value);
+        Assert.Equal(MathF.Sqrt(0.6e-3f * 2e-3f), PublishedLoss.Find("glass")!.Value);
+    }
+
+    [Fact]
+    public void A_Loss_Row_Stands_For_A_Sound_Row_Only_Where_They_Are_The_Same_Material()
+    {
+        var glass = PublishedLoss.ForSoundRow("glass, 1/4 inch plate, large")!;
+        Assert.Equal("glass", glass.Name);
+        Assert.NotNull(PublishedAbsorption.Find(glass.SoundRow!));
+        var gypsum = PublishedLoss.ForSoundRow(PublishedReduction.Rows[0].Name)!;
+        Assert.Equal("gypsum board", gypsum.Name);
+        Assert.NotNull(PublishedReduction.Find(gypsum.SoundRow!));
+        foreach (var row in PublishedLoss.Rows.Where(row => row.SoundRow is not null))
+            Assert.True(PublishedAbsorption.Find(row.SoundRow!) is not null || PublishedReduction.Find(row.SoundRow!) is not null);
+        foreach (var soundRow in PublishedAbsorption.Rows.Select(row => row.Name).Concat(PublishedReduction.Rows.Select(row => row.Name)))
+            Assert.True(PublishedLoss.Rows.Count(row => row.SoundRow == soundRow) <= 1);
+        Assert.Null(PublishedLoss.ForSoundRow("concrete or tile"));
+        Assert.Null(PublishedLoss.ForSoundRow(PublishedReduction.Rows[1].Name));
+    }
+
+    // Each row's figures are those of the table named in PublishedMetals.Source, as printed.
+    [Fact]
+    public void The_Metals_Table_Holds_Each_Row_To_The_Figures_Of_Its_Source()
+    {
+        (string Name, float Red, float Green, float Blue)[] source =
+        [
+            ("silver", 0.97f, 0.96f, 0.91f),
+            ("aluminum", 0.91f, 0.92f, 0.92f),
+            ("titanium", 0.76f, 0.73f, 0.69f),
+            ("iron", 0.77f, 0.78f, 0.78f),
+            ("platinum", 0.83f, 0.81f, 0.78f),
+            ("gold", 1.00f, 0.85f, 0.57f),
+            ("brass", 0.98f, 0.90f, 0.59f),
+            ("copper", 0.97f, 0.74f, 0.62f),
+        ];
+        Assert.Equal(source.Select(row => row.Name), PublishedMetals.Rows.Select(row => row.Name));
+        foreach (var (name, red, green, blue) in source)
+        {
+            var row = PublishedMetals.Find(name)!;
+            Assert.Equal(PublishedMetals.Source, row.Source);
+            Assert.Equal(new System.Numerics.Vector3(red, green, blue), row.Color);
+            Assert.True(row.Linear.X <= row.Color.X && row.Linear.Y <= row.Color.Y && row.Linear.Z <= row.Color.Z);
+            Assert.True(row.Linear.X >= 0 && row.Linear.X <= 1);
+        }
+
+        Assert.Null(PublishedMetals.Find("chromium"));
+        Assert.Null(PublishedMetals.Find("nickel"));
+    }
+
+    [Fact]
+    public void A_Metals_Row_In_Linear_Light_Is_Its_Srgb_Color_Decoded()
+    {
+        var gold = PublishedMetals.Find("gold")!;
+        Assert.Equal(1f, gold.Linear.X, 1e-6f);
+        Assert.Equal(0.6914f, gold.Linear.Y, 1e-3f);
+        Assert.Equal(0.2846f, gold.Linear.Z, 1e-3f);
+    }
+
+    // Each row's slope and error are those of the Cook-Torrance row of the source's table for the
+    // material, p1 = m.
+    [Fact]
+    public void The_Roughness_Table_Holds_Each_Row_To_The_Figures_Of_Its_Source()
+    {
+        (string Name, float Slope, float Error)[] source =
+        [
+            ("aluminium", 0.00776f, 0.36f),
+            ("brass", 0.00668f, 0.41f),
+            ("chrome", 0.00935f, 0.557f),
+            ("chrome-steel", 0.00718f, 0.4f),
+            ("nickel", 0.0424f, 0.114f),
+            ("steel", 0.00714f, 0.314f),
+        ];
+        Assert.Equal(source.Select(row => row.Name), PublishedRoughness.Rows.Select(row => row.Name));
+        foreach (var (name, slope, error) in source)
+        {
+            var row = PublishedRoughness.Find(name)!;
+            Assert.Equal(PublishedRoughness.Source, row.Source);
+            Assert.Equal(slope, row.BeckmannSlope);
+            Assert.Equal(error, row.FitError);
+        }
+
+        Assert.Null(PublishedRoughness.Find("gold"));
+    }
+
+    [Fact]
+    public void The_Ggx_Fit_Lies_Nearer_The_Beckmann_Lobe_Than_The_Slope_Itself_Does()
+    {
+        foreach (var row in PublishedRoughness.Rows)
+        {
+            var fitted = PublishedRoughness.Misfit(row.Alpha, row.BeckmannSlope);
+            Assert.True(fitted < PublishedRoughness.Misfit(row.BeckmannSlope, row.BeckmannSlope));
+            Assert.True(fitted <= PublishedRoughness.Misfit(row.Alpha * 1.01, row.BeckmannSlope));
+            Assert.True(fitted <= PublishedRoughness.Misfit(row.Alpha * 0.99, row.BeckmannSlope));
+            Assert.InRange(row.Alpha / row.BeckmannSlope, 0.94f, 0.96f);
+            Assert.Equal(MathF.Sqrt(row.Alpha), row.Roughness);
+            Assert.True(row.Roughness > SurfaceResponse.LeastRoughnessFullPrecision);
+        }
+    }
+
+    [Fact]
+    public void A_Slope_Outside_Zero_To_One_Has_No_Fit()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => PublishedRoughness.GgxAlpha(0f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PublishedRoughness.GgxAlpha(1.5f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PublishedRoughness.GgxAlpha(float.NaN));
+    }
 }
