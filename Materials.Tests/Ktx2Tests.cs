@@ -29,6 +29,8 @@ public class Ktx2Tests
     [InlineData(132u, PictureFormat.Bc1Rgb, ColorSpace.Srgb)]
     [InlineData(133u, PictureFormat.Bc1, ColorSpace.Linear)]
     [InlineData(134u, PictureFormat.Bc1, ColorSpace.Srgb)]
+    [InlineData(137u, PictureFormat.Bc3, ColorSpace.Linear)]
+    [InlineData(138u, PictureFormat.Bc3, ColorSpace.Srgb)]
     [InlineData(139u, PictureFormat.Bc4, ColorSpace.Linear)]
     [InlineData(141u, PictureFormat.Bc5, ColorSpace.Linear)]
     [InlineData(145u, PictureFormat.Bc7, ColorSpace.Linear)]

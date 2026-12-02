@@ -74,6 +74,12 @@ times over, so the three-color blocks fall to 14.72 dB where four colors on one 
 them, the gradients keep 41.68 to 45.12 dB, the cut edge 27.45 to 29.45 dB and a flat block 49.89
 dB, and the whole picture reads 20.55 dB in 128 bytes against BC7's 46.55 dB in 256.
 
+![](.github/assets/readings/2026-12-02-item-9-bc3.webp)
+A ramp whose alpha runs through every level on a white ground, its source, its decode from the
+writer's BC3, its decode from BC1 and the alpha error of each texel in gray, 48 times over, so BC3
+keeps the alpha to 40.93 dB where BC1 leaves it at 255, its color at 27.78 dB as BC1 holds it, in
+256 bytes, the size of BC7, which reads 34.72 dB in color and 45.47 dB in alpha.
+
 ## 2026-11-22
 
 ![](.github/assets/readings/2026-11-22-item-4-spheres.webp)

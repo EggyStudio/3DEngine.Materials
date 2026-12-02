@@ -31,9 +31,9 @@ binds it by reading the values it gives into its own textures and materials.
 | `Prototypes` | The one table of prototype materials a level is blocked out with, seven parts of a level by name, their colors, the grid of a meter's cells with its lines and its `1m` mark, a prototype's picture tinted in linear light as a level editor shows it, and a prototype as a `MaterialDescription` |
 | `ColorSpace` | Whether a picture's red, green and blue are sRGB or linear, its alpha linear in either |
 | `Ktx2` | A KTX2 file's format, color space, size and levels, read from its bytes, the levels kept as they are |
-| `Ktx2Writer` | A picture of any size written as a KTX2 file of BC7 blocks in modes 6, 1 and 7, of BC1 of its red, green and blue, of BC5 of its red and green or of BC4 of its red, with all its levels, an sRGB color's averaged in linear light, a normal's renormalized and a surface's roughness widened by the slope variance they lose, the bytes `scripts/textures.py --encode` writes for the same picture, so a texture is made at run time without the script |
+| `Ktx2Writer` | A picture of any size written as a KTX2 file of BC7 blocks in modes 6, 1 and 7, of BC1 of its red, green and blue, of BC3 of its red, green, blue and alpha, of BC5 of its red and green or of BC4 of its red, with all its levels, an sRGB color's averaged in linear light, a normal's renormalized and a surface's roughness widened by the slope variance they lose, the bytes `scripts/textures.py --encode` writes for the same picture, so a texture is made at run time without the script |
 | `PictureQuality` | The peak signal to noise ratio of a decoded picture against its source, whole or for the blocks of a BC7 picture written in each of its eight modes, the figure the encoder is read by |
-| `Texels` and `PictureFormat` | RGBA8, BC1, BC4, BC5 and BC7 in its eight modes, decoded to four bytes a texel as a GPU samples them |
+| `Texels` and `PictureFormat` | RGBA8, BC1, BC3, BC4, BC5 and BC7 in its eight modes, decoded to four bytes a texel as a GPU samples them |
 
 The writer's BC7 reaches 54 dB in mode 1's blocks, 55 dB in mode 6's and 42 dB in mode 7's on the
 reference picture of sixteen blocks, 47 dB over all of it, and its BC5 and BC4 reach 44 and 42 dB
@@ -42,8 +42,14 @@ in the channels they keep, each held above its figure by `PictureQualityTests`.
 The writer's BC1 is half the size of BC7, 8 bytes a block against 16. It reaches 44 dB on a smooth
 tile and holds a block of one color near 50 dB, and it falls to 14.7 dB on a block of three colors
 off a line, which four colors on one line cannot hold, so the reference picture reads 20.55 dB in
-128 bytes against BC7's 46.55 dB in 256. Its alpha is not written, and a picture with a cut edge
-stays in BC7.
+128 bytes against BC7's 46.55 dB in 256. Its alpha is not written.
+
+The writer's BC3 is 16 bytes a block, the size of BC7, an alpha of eight levels between two ends
+as a BC4 block holds it and then the color as a BC1 block holds it, always with its four colors.
+Its color is BC1's to the byte, so it holds a ramp of alpha at 40.93 dB against BC7's 45.47 and
+its color at 27.78 dB against BC7's 34.72, and an alpha of zero or 255 comes back exact. It earns
+its place by holding an alpha apart from the color, and not by size, so a picture of a graded
+alpha over a color along a line may take it, and one whose color is off a line stays in BC7.
 
 The decoders give what Pillow's give for 412 blocks, every partition of BC7's and pictures whose
 sides are not multiples of four among them (`dotnet test Materials.Tests`, against the reference
@@ -144,7 +150,7 @@ var means = MaterialMeans.Of(material, host);
 host.SetMeanColor(texture, means.Color);
 ```
 
-A desktop GPU samples BC1, BC4, BC5 and BC7 as they are, and one that does not, a phone's among
+A desktop GPU samples BC1, BC3, BC4, BC5 and BC7 as they are, and one that does not, a phone's among
 them, takes the decoded levels. An engine binds a surface picture of `PictureLayout.Surface` as
 glTF's occlusion and metallic-roughness textures at once, since their channels are glTF's, and
 finds a role's channel in another layout by `PictureLayout.ChannelOf`.

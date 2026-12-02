@@ -8,9 +8,11 @@ Each block is drawn from a seeded generator and decoded by Pillow as a picture i
 sixteen a case. A BC7 mode's fields after its own bits are counted through rather than drawn, one
 block a partition in a mode of partitions, so every row of the partition tables and every anchor is
 read, and mode 4's rotations with its index selection and mode 5's rotations each in turn. The cases
-are BC1 with its first color the greater and with it not, BC4 with its first end the greater and
-with it not, BC5, BC7 in each of its eight modes, and a picture of BC1, of BC5 and of BC7 whose
-sides are not multiples of four, whose blocks are cut at the right and the bottom. The reserved
+are BC1 with its first color the greater and with it not, BC3 with its alpha's first end the
+greater and with it not, BC4 with its first end the greater and with it not, BC5, BC7 in each of its
+eight modes, and a picture of BC1, of BC3, of BC5 and of BC7 whose sides are not multiples of four,
+whose blocks are cut at the right and the bottom. BC3's color half is read in four colors whichever
+endpoint is the greater, as the format has it. The reserved
 block of no mode is left to the tests, since Pillow decodes it as opaque black where the format's
 specification gives zero in every channel. A texel is written as a GPU samples the format, so BC4's
 value is red alone and BC5's two are red and green, with green and blue zero where the format holds
@@ -31,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "Materials.Tests", "references", "blocks.json")
 
 # DXGI's numbers for the formats, which a DDS file's DX10 header names them by.
-DXGI = {"Bc1": 71, "Bc4": 80, "Bc5": 83, "Bc7": 98}
+DXGI = {"Bc1": 71, "Bc3": 77, "Bc4": 80, "Bc5": 83, "Bc7": 98}
 COUNT = 16
 
 
@@ -121,6 +123,11 @@ def main():
     case("BC1, a 7 by 3 picture", "Bc1", [bc1(rng, i % 2 == 0) + bc1(rng, i % 2 == 1) for i in range(4)], 7, 3)
     case("BC5, a 5 by 6 picture", "Bc5", [b"".join(bc4(rng, True) + bc4(rng, False) for _ in range(4)) for _ in range(4)], 5, 6)
     case("BC7, a 6 by 5 picture", "Bc7", [b"".join(bc7(rng, rng.randrange(8), rng.getrandbits(8)) for _ in range(4)) for _ in range(4)], 6, 5)
+
+    # BC3's cases come last, so the cases before them keep the blocks they were drawn with.
+    case("BC3, the alpha's first end the greater", "Bc3", [bc4(rng, True) + bc1(rng, rng.random() < 0.5) for _ in range(COUNT)])
+    case("BC3, the alpha's first end not the greater", "Bc3", [bc4(rng, False) + bc1(rng, rng.random() < 0.5) for _ in range(COUNT)])
+    case("BC3, a 6 by 7 picture", "Bc3", [b"".join(bc4(rng, i % 2 == 0) + bc1(rng, True) for _ in range(4)) for i in range(4)], 6, 7)
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", newline="\n") as file:

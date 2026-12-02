@@ -9,8 +9,8 @@ folder, names, by the recipe the manifest gives each entry.
     scripts/textures.py --sample DIR                # write an entry of no source, for the tests
     scripts/textures.py --repeat FILE DX DY         # the shift near DX, DY where a scan repeats
     scripts/textures.py --encode RGBA W H OUT       # a raw picture as BC7 with its levels, as it is
-                                                    # (--format bc1 for opaque color, bc5 for red
-                                                    # and green, bc4 for red)
+                                                    # (--format bc1 for opaque color, bc3 for color
+                                                    # and alpha, bc5 for red and green, bc4 for red)
 
 An entry is three KTX2 files with their mipmaps, and a fourth for a bark, each level's blocks kept
 as they are with no supercompression, so a reader on .NET alone and a GPU take them with no step
@@ -68,8 +68,9 @@ fitted again by least squares, a block opaque throughout keeping its shared bits
 decodes to 255, mode 1 for an opaque block mode 6 holds worse than MODE1_ABOVE and mode 7 for a
 block with alpha mode 6 holds worse than MODE7_ABOVE, each of two subsets of the partition whose
 colors lie nearest the lines through them, which a block of three colors, two gradients or a leaf's
-cut edge needs, BC4 twice for BC5, and for BC1 two 5:6:5 endpoints along the block's principal axis
-fitted again by least squares, so the build needs Python 3 and Pillow and nothing else. The
+cut edge needs, BC4 twice for BC5, for BC1 two 5:6:5 endpoints along the block's principal axis
+fitted again by least squares and for BC3 a BC4 block of the alpha before a BC1 block of the color,
+so the build needs Python 3 and Pillow and nothing else. The
 encoding is the one function encode() below, so another format is a second branch of it.
 
 A source is a folder under the folder --sources names, the repository's root that holds the
@@ -93,6 +94,8 @@ from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageMath, ImageSt
 # Vulkan's numbers for the formats, which a KTX2 file names its texels by.
 BC1_RGB_UNORM = 131
 BC1_RGB_SRGB = 132
+BC3_UNORM = 137
+BC3_SRGB = 138
 BC4_UNORM = 139
 BC5_UNORM = 141
 BC7_UNORM = 145
@@ -100,6 +103,7 @@ BC7_SRGB = 146
 
 # The Khronos data format descriptor's color models and transfer functions for them.
 MODEL_BC1A = 128
+MODEL_BC3 = 130
 MODEL_BC4 = 131
 MODEL_BC5 = 132
 MODEL_BC7 = 134
@@ -170,7 +174,7 @@ def main():
     parser.add_argument("--encode", nargs=4, metavar=("RGBA", "WIDTH", "HEIGHT", "OUT"), help="write a raw picture, four bytes a texel, as a KTX2 file of BC7 with its levels, neither bled nor cut")
     parser.add_argument("--linear", action="store_true", help="name the --encode file's color space linear rather than sRGB")
     parser.add_argument("--normal", metavar="RGBA", help="a normal map of the --encode picture's size, raw as it is, whose levels' slope variance widens the --linear picture's roughness in green, as a surface's does")
-    parser.add_argument("--format", choices=("bc7", "bc1", "bc5", "bc4"), default="bc7", help="the --encode file's format, BC7, BC1 of opaque color, BC5 of red and green, or BC4 of red")
+    parser.add_argument("--format", choices=("bc7", "bc1", "bc3", "bc5", "bc4"), default="bc7", help="the --encode file's format, BC7, BC1 of opaque color, BC3 of color and alpha, BC5 of red and green, or BC4 of red")
     arguments = parser.parse_args()
 
     if arguments.sample:
@@ -188,6 +192,9 @@ def main():
         elif arguments.format == "bc1":
             levels = mip_chain(image, bled=False, srgb=not arguments.linear)
             data = ktx2(BC1_RGB_UNORM if arguments.linear else BC1_RGB_SRGB, levels, [bc1(level) for level in levels])
+        elif arguments.format == "bc3":
+            levels = mip_chain(image, bled=False, srgb=not arguments.linear)
+            data = ktx2(BC3_UNORM if arguments.linear else BC3_SRGB, levels, [bc3(level) for level in levels])
         elif arguments.format == "bc5":
             levels, _ = normal_levels(image)
             data = ktx2(BC5_UNORM, levels, [bc5(level) for level in levels])
@@ -1623,6 +1630,16 @@ def bc1(image):
     return bytes(out)
 
 
+def bc3(image):
+    """The image's color and alpha in BC3, the same size as BC7, each block its alpha as BC4 holds
+    one and then its color as BC1 holds it, which BC3 always reads in four colors."""
+    out = bytearray()
+    for block in texel_blocks(image.convert("RGBA"), 4):
+        out += bc4_block([texel[3] for texel in block])
+        out += bc1_block([texel[:3] for texel in block])
+    return bytes(out)
+
+
 def bc1_block(texels):
     """
     One block's endpoints and indices. The endpoints start at the texels farthest along the block's
@@ -1923,6 +1940,9 @@ def data_format(format):
     if format in (BC1_RGB_UNORM, BC1_RGB_SRGB):
         model, transfer = MODEL_BC1A, TRANSFER_SRGB if format == BC1_RGB_SRGB else TRANSFER_LINEAR
         samples = [(0, 63, 0)]
+    elif format in (BC3_UNORM, BC3_SRGB):
+        model, transfer = MODEL_BC3, TRANSFER_SRGB if format == BC3_SRGB else TRANSFER_LINEAR
+        samples = [(0, 63, 15), (64, 63, 0)]
     elif format == BC4_UNORM:
         model, transfer = MODEL_BC4, TRANSFER_LINEAR
         samples = [(0, 63, 0)]

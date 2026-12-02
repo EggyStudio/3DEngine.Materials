@@ -155,6 +155,24 @@ One red run so far, settled at 10:25 on 2026-12-02 with `fe00254` green on the t
 
 ## Replies
 
+Item 9, BC3, in the commit carrying this line. `PictureFormat.Bc3` is appended after `Bc7`, so the
+numbers of the formats before it are kept. `Texels` decodes it as Pillow's decoder does, against 48
+blocks of `blocks.json` in three cases, the alpha as a BC4 block and the color as a BC1 block that
+is always read with four colors, even where its first endpoint is the lesser, which a BC1 block
+reads with three. `Ktx2` reads vkFormats 137 and 138, and the writer writes them with the BC3
+descriptor, the alpha sample at bit 0 and the color at bit 64, in the script and in `Ktx2Writer`
+byte for byte, for sRGB and linear. Five tests hold it: the writer against the references
+`modes-bc3.ktx2` and `odd-bc3.ktx2`, the script's two references and a ramp whose alpha runs through
+every level in both color spaces, since the reference pictures' alpha is zero or 255 and would not
+read the alpha half's middle levels, the file at the size of the BC7 file's blocks, the ramp's alpha
+within 4 of the source and its color equal to BC1's, and the reference picture's alpha exact. On the
+ramp BC3 reads 27.78 dB in color and 40.93 dB in alpha in 256 bytes, BC7 34.72 and 45.47 dB in the
+same, and BC1 27.78 dB with its alpha lost, in 128. The picture under `.github/assets/readings`
+shows the ramp from the source, BC3 and BC1 beside the alpha's error. BC3 is no smaller than BC7, so
+it earns its place by an alpha and color that need not share endpoints, which BC7's modes 4 and 5
+also give, and a picture held to the best figure still takes BC7. BC6H next with its decoder first,
+a commit each.
+
 Item 9, BC1, in the commit carrying this line. The writer takes `PictureFormat.Bc1Rgb` and writes an
 8-byte block of two 565 endpoints and 2-bit indices, in the script and in `Ktx2Writer` byte for
 byte, for sRGB and linear, vkFormat 132 and 131 with the BC1 RGB descriptor, and `Ktx2` reads them

@@ -17,7 +17,7 @@ public static class Texels
     {
         PictureFormat.Rgba8 => 4,
         PictureFormat.Bc1 or PictureFormat.Bc1Rgb or PictureFormat.Bc4 => 8,
-        PictureFormat.Bc5 or PictureFormat.Bc7 => 16,
+        PictureFormat.Bc3 or PictureFormat.Bc5 or PictureFormat.Bc7 => 16,
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "No such picture format."),
     };
 
@@ -84,6 +84,13 @@ public static class Texels
             {
                 case PictureFormat.Bc1: Bc1(source, block, alpha: true); break;
                 case PictureFormat.Bc1Rgb: Bc1(source, block, alpha: false); break;
+                case PictureFormat.Bc3:
+                    // The color half reads as BC1 without alpha but always in four colors, as the
+                    // format has it whichever endpoint is the greater, and the alpha half writes
+                    // over its opaque one.
+                    Bc1(source[8..], block, alpha: false, fourColors: true);
+                    Bc4(source[..8], block, 3, plain: false);
+                    break;
                 case PictureFormat.Bc4: Bc4(source, block, 0, plain: true); break;
                 case PictureFormat.Bc5:
                     Bc4(source[..8], block, 0, plain: true);
@@ -102,7 +109,7 @@ public static class Texels
 
     // -- BC1
 
-    private static void Bc1(ReadOnlySpan<byte> source, Span<byte> block, bool alpha)
+    private static void Bc1(ReadOnlySpan<byte> source, Span<byte> block, bool alpha, bool fourColors = false)
     {
         int c0 = BinaryPrimitives.ReadUInt16LittleEndian(source);
         int c1 = BinaryPrimitives.ReadUInt16LittleEndian(source[2..]);
@@ -114,7 +121,7 @@ public static class Texels
         for (int c = 0; c < 3; c++)
         {
             int a = palette[c], b = palette[4 + c];
-            if (c0 > c1)
+            if (c0 > c1 || fourColors)
             {
                 palette[8 + c] = (2 * a + b) / 3;
                 palette[12 + c] = (a + 2 * b) / 3;

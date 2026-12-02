@@ -289,7 +289,7 @@ Ktx2 Read(ReadOnlySpan<byte> file);                      // Reads a KTX2 file fr
 
 class Ktx2Writer                                         // A picture written as a KTX2 file of BC7 blocks with its levels down to a texel, the bytes scripts/textures.py writes for the same picture, so an engine makes a texture at run time without the script
 byte[] Encode(byte[] rgba, int width, int height, ColorSpace colorSpace);  // A picture as a KTX2 file of BC7 blocks with all its levels
-byte[] Encode(byte[] rgba, int width, int height, PictureFormat format, ColorSpace colorSpace);  // A picture as a KTX2 file of BC7, of BC1 of its opaque color at half BC7's size, of BC5 of its red and green as a normal holds them, or of BC4 of its red as a depth does, with all its levels
+byte[] Encode(byte[] rgba, int width, int height, PictureFormat format, ColorSpace colorSpace);  // A picture as a KTX2 file of BC7, of BC1 of its opaque color at half BC7's size, of BC3 of its color and alpha at BC7's size, of BC5 of its red and green as a normal holds them, or of BC4 of its red as a depth does, with all its levels
 byte[] EncodeSurface(byte[] surface, byte[] normal, int width, int height);  // A surface as a KTX2 file of BC7, linear, with all its levels, its roughness in green at each level widened by the slope variance the normal map's levels lose, as scripts/textures.py writes a surface beside the normal map of the same size
 
 class PictureQuality                                     // How near a picture decoded from blocks comes to the picture it was encoded from, as a peak signal to noise ratio, whole or for the blocks written in each BC7 mode
@@ -308,4 +308,5 @@ Bc1Rgb = 2,                                              // BC1 read with no alp
 Bc4 = 3,                                                 // BC4, 8 bytes a block, one channel of eight levels between two ends
 Bc5 = 4,                                                 // BC5, 16 bytes a block, two channels, each a Bc4 block
 Bc7 = 5,                                                 // BC7, 16 bytes a block, four channels in one of eight modes the block chooses
+Bc3 = 6,                                                 // BC3, 16 bytes a block, an alpha of eight levels between two ends as a Bc4 block holds one, then red, green and blue as a Bc1Rgb block holds them
 ```

@@ -52,23 +52,24 @@ public static class Ktx2Writer
         Encode(rgba, width, height, PictureFormat.Bc7, colorSpace);
 
     /// <summary>
-    /// A picture as a KTX2 file of BC7, of BC1 of its opaque color at half BC7's size, of BC5 of
-    /// its red and green as a normal holds them, or of BC4 of its red as a depth does, with all
-    /// its levels.
+    /// A picture as a KTX2 file of BC7, of BC1 of its opaque color at half BC7's size, of BC3 of
+    /// its color and alpha at BC7's size, of BC5 of its red and green as a normal holds them, or of
+    /// BC4 of its red as a depth does, with all its levels.
     /// </summary>
     /// <param name="rgba">The texels, four bytes each, rows from the top.</param>
     /// <param name="width">The width in texels, one or more.</param>
     /// <param name="height">The height in texels, one or more.</param>
-    /// <param name="format">BC7, <see cref="PictureFormat.Bc1Rgb"/>, BC5 or BC4.</param>
-    /// <param name="colorSpace">The color space the file of a color, BC7 or BC1, names, sRGB or
-    /// linear; BC5 and BC4 are linear.</param>
+    /// <param name="format">BC7, <see cref="PictureFormat.Bc1Rgb"/>,
+    /// <see cref="PictureFormat.Bc3"/>, BC5 or BC4.</param>
+    /// <param name="colorSpace">The color space the file of a color, BC7, BC1 or BC3, names, sRGB
+    /// or linear; BC5 and BC4 are linear.</param>
     /// <exception cref="ArgumentException">
-    /// A side is below one, the texels are not its size, or the format is none of the four.
+    /// A side is below one, the texels are not its size, or the format is none of the five.
     /// </exception>
     public static byte[] Encode(byte[] rgba, int width, int height, PictureFormat format, ColorSpace colorSpace)
     {
-        if (format is not (PictureFormat.Bc7 or PictureFormat.Bc1Rgb or PictureFormat.Bc5 or PictureFormat.Bc4))
-            throw new ArgumentException($"The writer writes BC7, BC1 without alpha, BC5 and BC4, and {format} was asked for.", nameof(format));
+        if (format is not (PictureFormat.Bc7 or PictureFormat.Bc1Rgb or PictureFormat.Bc3 or PictureFormat.Bc5 or PictureFormat.Bc4))
+            throw new ArgumentException($"The writer writes BC7, BC1 without alpha, BC3, BC5 and BC4, and {format} was asked for.", nameof(format));
         ArgumentNullException.ThrowIfNull(rgba);
         if (width < 1 || height < 1)
             throw new ArgumentException($"A picture of {width} by {height} has no texels to encode.");
@@ -77,7 +78,7 @@ public static class Ktx2Writer
 
         var levels = Chain(rgba, width, height);
         if (format == PictureFormat.Bc5) MipLevels.Normals(levels);
-        else if (format is PictureFormat.Bc7 or PictureFormat.Bc1Rgb && colorSpace == ColorSpace.Srgb) Lit(levels);
+        else if (format is PictureFormat.Bc7 or PictureFormat.Bc1Rgb or PictureFormat.Bc3 && colorSpace == ColorSpace.Srgb) Lit(levels);
         return File(levels, width, height, format, colorSpace);
     }
 
@@ -129,6 +130,7 @@ public static class Ktx2Writer
         uint vkFormat = format switch
         {
             PictureFormat.Bc1Rgb => colorSpace == ColorSpace.Srgb ? 132u : 131u,
+            PictureFormat.Bc3 => colorSpace == ColorSpace.Srgb ? 138u : 137u,
             PictureFormat.Bc5 => 141u,
             PictureFormat.Bc4 => 139u,
             _ => colorSpace == ColorSpace.Srgb ? 146u : 145u,
@@ -229,6 +231,11 @@ public static class Ktx2Writer
 
             if (format == PictureFormat.Bc7) output.AddRange(Block(texels));
             else if (format == PictureFormat.Bc1Rgb) output.AddRange(Bc1(texels));
+            else if (format == PictureFormat.Bc3)
+            {
+                output.AddRange(Bc4([.. texels.Select(texel => texel[3])]));
+                output.AddRange(Bc1(texels));
+            }
             else
             {
                 output.AddRange(Bc4([.. texels.Select(texel => texel[0])]));
@@ -1138,6 +1145,7 @@ public static class Ktx2Writer
         var (model, transfer, bytes, samples) = vkFormat switch
         {
             131u or 132u => (128, vkFormat == 132 ? 2 : 1, 8, new (int Offset, int Length, int Channel)[] { (0, 63, 0) }),
+            137u or 138u => (130, vkFormat == 138 ? 2 : 1, 16, [(0, 63, 15), (64, 63, 0)]),
             139u => (131, 1, 8, [(0, 63, 0)]),
             141u => (132, 1, 16, [(0, 63, 0), (64, 63, 1)]),
             _ => (134, vkFormat == 146 ? 2 : 1, 16, [(0, 127, 0)]),

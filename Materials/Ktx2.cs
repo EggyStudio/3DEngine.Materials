@@ -123,12 +123,14 @@ public sealed class Ktx2
         132 => (PictureFormat.Bc1Rgb, ColorSpace.Srgb),
         133 => (PictureFormat.Bc1, ColorSpace.Linear),
         134 => (PictureFormat.Bc1, ColorSpace.Srgb),
+        137 => (PictureFormat.Bc3, ColorSpace.Linear),
+        138 => (PictureFormat.Bc3, ColorSpace.Srgb),
         139 => (PictureFormat.Bc4, ColorSpace.Linear),
         141 => (PictureFormat.Bc5, ColorSpace.Linear),
         145 => (PictureFormat.Bc7, ColorSpace.Linear),
         146 => (PictureFormat.Bc7, ColorSpace.Srgb),
         0 => throw new InvalidDataException("The file's format is undefined, as a Basis Universal payload's is, which this does not transcode."),
-        _ => throw new InvalidDataException($"The file's Vulkan format is {vkFormat}, and this reads RGBA8, BC1, BC4, BC5 and BC7 (37, 43, 131 to 134, 139, 141, 145 and 146)."),
+        _ => throw new InvalidDataException($"The file's Vulkan format is {vkFormat}, and this reads RGBA8, BC1, BC3, BC4, BC5 and BC7 (37, 43, 131 to 134, 137 to 139, 141, 145 and 146)."),
     };
 
     private static uint U32(ReadOnlySpan<byte> file, int at) => BinaryPrimitives.ReadUInt32LittleEndian(file[at..]);

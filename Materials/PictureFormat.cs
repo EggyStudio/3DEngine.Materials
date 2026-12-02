@@ -34,4 +34,10 @@ public enum PictureFormat
     /// BC7, 16 bytes a block, four channels in one of eight modes the block chooses.
     /// </summary>
     Bc7,
+
+    /// <summary>
+    /// BC3, 16 bytes a block, an alpha of eight levels between two ends as a <see cref="Bc4"/>
+    /// block holds one, then red, green and blue as a <see cref="Bc1Rgb"/> block holds them.
+    /// </summary>
+    Bc3,
 }

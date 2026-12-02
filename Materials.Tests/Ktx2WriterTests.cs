@@ -155,6 +155,105 @@ public class Ktx2WriterTests
         Assert.True(PictureQuality.Psnr(modes, bc7, 3) > 45.0);
     }
 
+    // The modes picture's alpha is cut or whole, so a picture whose alpha runs through every level
+    // holds what the alpha half of a BC3 block does with levels between its ends.
+    private static byte[] Ramp()
+    {
+        var rgba = new byte[16 * 16 * 4];
+        for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++)
+        {
+            int at = (y * 16 + x) * 4;
+            rgba[at] = (byte)(x * 16 + y);
+            rgba[at + 1] = (byte)(255 - x * 12);
+            rgba[at + 2] = (byte)(y * 15);
+            rgba[at + 3] = (byte)(x * 16 + y);
+        }
+
+        return rgba;
+    }
+
+    [Fact]
+    public void The_Writer_Writes_The_Scripts_Bytes_In_Bc3_In_Both_Color_Spaces()
+    {
+        // The alpha as a Bc4 block holds it and the color as a Bc1Rgb block does, sRGB with levels
+        // that are halves of light and alpha, and linear on sides that halve unevenly.
+        var modes = File.ReadAllBytes(Path.Combine(Reference, "source", "modes.rgba"));
+        var written = Ktx2Writer.Encode(modes, 16, 16, PictureFormat.Bc3, ColorSpace.Srgb);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "modes-bc3.ktx2")), written);
+        var read = Ktx2.Read(written);
+        Assert.Equal((PictureFormat.Bc3, ColorSpace.Srgb, 5), (read.Format, read.ColorSpace, read.Levels.Count));
+
+        var odd = File.ReadAllBytes(Path.Combine(Reference, "source", "odd.rgba"));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "odd-bc3.ktx2")), Ktx2Writer.Encode(odd, 12, 10, PictureFormat.Bc3, ColorSpace.Linear));
+    }
+
+    [NeedsPillowFact]
+    public void The_Scripts_Bc3_Writes_Its_References_And_A_Picture_Whose_Alpha_Runs_Through_Every_Level()
+    {
+        var folder = Directory.CreateTempSubdirectory("materials-bc3-");
+        try
+        {
+            var modes = Path.Combine(folder.FullName, "modes.ktx2");
+            Programs.Script("textures.py", "--encode", Path.Combine(Reference, "source", "modes.rgba"), "16", "16", modes, "--format", "bc3");
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "modes-bc3.ktx2")), File.ReadAllBytes(modes));
+            var odd = Path.Combine(folder.FullName, "odd.ktx2");
+            Programs.Script("textures.py", "--encode", Path.Combine(Reference, "source", "odd.rgba"), "12", "10", odd, "--format", "bc3", "--linear");
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "odd-bc3.ktx2")), File.ReadAllBytes(odd));
+
+            var ramp = Path.Combine(folder.FullName, "ramp.rgba");
+            File.WriteAllBytes(ramp, Ramp());
+            var srgb = Path.Combine(folder.FullName, "srgb.ktx2");
+            Programs.Script("textures.py", "--encode", ramp, "16", "16", srgb, "--format", "bc3");
+            Assert.Equal(File.ReadAllBytes(srgb), Ktx2Writer.Encode(Ramp(), 16, 16, PictureFormat.Bc3, ColorSpace.Srgb));
+            var linear = Path.Combine(folder.FullName, "linear.ktx2");
+            Programs.Script("textures.py", "--encode", ramp, "16", "16", linear, "--format", "bc3", "--linear");
+            Assert.Equal(File.ReadAllBytes(linear), Ktx2Writer.Encode(Ramp(), 16, 16, PictureFormat.Bc3, ColorSpace.Linear));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_Bc3_File_Is_The_Size_Of_A_Bc7_Files_Blocks()
+    {
+        var modes = File.ReadAllBytes(Path.Combine(Reference, "source", "modes.rgba"));
+        var bc7 = Ktx2.Read(Ktx2Writer.Encode(modes, 16, 16, ColorSpace.Srgb));
+        var bc3 = Ktx2.Read(Ktx2Writer.Encode(modes, 16, 16, PictureFormat.Bc3, ColorSpace.Srgb));
+        for (int level = 0; level < bc7.Levels.Count; level++)
+            Assert.Equal(bc7.Levels[level].Length, bc3.Levels[level].Length);
+    }
+
+    [Fact]
+    public void Bc3_Holds_An_Alpha_That_Runs_Through_Its_Levels_Within_Half_A_Step_And_The_Color_As_Bc1_Does()
+    {
+        // The alpha half has eight levels between its ends, so a block of four texels whose alpha
+        // runs over 48 is held within 48 / 7 / 2, three and a half, and the color half is the
+        // BC1 block's own.
+        var ramp = Ramp();
+        var read = Ktx2.Read(Ktx2Writer.Encode(ramp, 16, 16, PictureFormat.Bc3, ColorSpace.Linear)).Decode(0);
+        for (int at = 3; at < ramp.Length; at += 4)
+            Assert.InRange(Math.Abs(ramp[at] - read[at]), 0, 4);
+
+        var bc1 = Ktx2.Read(Ktx2Writer.Encode(ramp, 16, 16, PictureFormat.Bc1Rgb, ColorSpace.Linear)).Decode(0);
+        for (int at = 0; at < ramp.Length; at += 4)
+            Assert.Equal(bc1.AsSpan(at, 3).ToArray(), read.AsSpan(at, 3).ToArray());
+    }
+
+    [Fact]
+    public void Bc3_Holds_The_Modes_Pictures_Alpha_Exactly_And_Its_Color_As_Bc1_Does()
+    {
+        // The picture's alpha is zero or 255, the two ends a block's alpha half holds, so the
+        // alpha comes back exact where its color is no nearer than BC1's.
+        var modes = File.ReadAllBytes(Path.Combine(Reference, "source", "modes.rgba"));
+        var read = Ktx2.Read(Ktx2Writer.Encode(modes, 16, 16, PictureFormat.Bc3, ColorSpace.Srgb)).Decode(0);
+        for (int at = 3; at < modes.Length; at += 4)
+            Assert.Equal(modes[at], read[at]);
+        Assert.InRange(PictureQuality.Psnr(modes, read, 3), 20.0, 21.0);
+    }
+
     [NeedsPillowFact]
     public void The_Script_Writes_The_Reference_From_Its_Source()
     {
