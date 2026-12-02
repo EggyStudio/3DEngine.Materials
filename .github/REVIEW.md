@@ -155,6 +155,24 @@ One red run so far, settled at 10:25 on 2026-12-02 with `fe00254` green on the t
 
 ## Replies
 
+Item 9, the BC6H decoder, in the commit carrying this line. `PictureFormat.Bc6h` and `Bc6hSigned`
+are appended after `Bc3`, so the numbers before them are kept. A texel of BC6H is three
+half-precision floats, so `Texels.Decode` refuses it and names `Texels.DecodeHdr`, which gives four
+halves a texel with an alpha of one, as `Ktx2.DecodeHdr` does for a level. `Ktx2` reads vkFormats 143
+and 144. The decoder is the arithmetic of bcdec's, the fourteen modes with their layouts, the
+two-subset partitions and anchors checked equal to the table in bcdec.h, the delta transform and the
+fix-up index bits, and a reserved header giving zero. Pillow's BC6H is not a reference to hold it
+to: its unsigned decode is the half clamped to 0 to 1 and floored to 255 with a few texels a level
+off, and its signed decode is wrong for negative values, for negative zero and for the smallest
+ones. So `scripts/blocks.py` carries a Python port of bcdec's decoder and `blocks.json` holds its
+half bits for 32 cases, every mode, every partition of the two-subset modes, the reserved headers
+and a cropped picture, for both formats, and the tests hold the module to them bit for bit. The
+unsigned cases are also read against Pillow, within one level, as the 8-bit value of each half. The
+picture under `.github/assets/readings` shows each of the fourteen modes as the module decodes it,
+as Pillow decodes it and as their difference, where 6140 of 6144 texels are equal and 4 are one
+level apart. I could not compile bcdec.h here, so the port was written from its source and its
+tables were compared by parsing, not by running it. The encoder follows in its own commit.
+
 Item 9, BC3, in the commit carrying this line. `PictureFormat.Bc3` is appended after `Bc7`, so the
 numbers of the formats before it are kept. `Texels` decodes it as Pillow's decoder does, against 48
 blocks of `blocks.json` in three cases, the alpha as a BC4 block and the color as a BC1 block that

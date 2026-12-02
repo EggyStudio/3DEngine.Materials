@@ -61,10 +61,24 @@ public sealed class Ktx2
     /// A level decoded to four bytes a texel, as <see cref="Texels.Decode"/> gives it.
     /// </summary>
     /// <param name="level">The level, 0 for the picture itself.</param>
+    /// <exception cref="ArgumentException">The format is BC6H, which holds more than a byte
+    /// does, and <see cref="DecodeHdr"/> reads it.</exception>
     public byte[] Decode(int level = 0)
     {
         var (width, height) = LevelSize(level);
         return Texels.Decode(Format, Levels[level], width, height);
+    }
+
+    /// <summary>
+    /// A level of BC6H decoded to four half-precision floats a texel, as
+    /// <see cref="Texels.DecodeHdr"/> gives it.
+    /// </summary>
+    /// <param name="level">The level, 0 for the picture itself.</param>
+    /// <exception cref="ArgumentException">The format is not BC6H.</exception>
+    public Half[] DecodeHdr(int level = 0)
+    {
+        var (width, height) = LevelSize(level);
+        return Texels.DecodeHdr(Format, Levels[level], width, height);
     }
 
     /// <summary>Reads a KTX2 file from its bytes.</summary>
@@ -127,10 +141,12 @@ public sealed class Ktx2
         138 => (PictureFormat.Bc3, ColorSpace.Srgb),
         139 => (PictureFormat.Bc4, ColorSpace.Linear),
         141 => (PictureFormat.Bc5, ColorSpace.Linear),
+        143 => (PictureFormat.Bc6h, ColorSpace.Linear),
+        144 => (PictureFormat.Bc6hSigned, ColorSpace.Linear),
         145 => (PictureFormat.Bc7, ColorSpace.Linear),
         146 => (PictureFormat.Bc7, ColorSpace.Srgb),
         0 => throw new InvalidDataException("The file's format is undefined, as a Basis Universal payload's is, which this does not transcode."),
-        _ => throw new InvalidDataException($"The file's Vulkan format is {vkFormat}, and this reads RGBA8, BC1, BC3, BC4, BC5 and BC7 (37, 43, 131 to 134, 137 to 139, 141, 145 and 146)."),
+        _ => throw new InvalidDataException($"The file's Vulkan format is {vkFormat}, and this reads RGBA8, BC1, BC3, BC4, BC5, BC6H and BC7 (37, 43, 131 to 134, 137 to 139, 141, 143 to 146)."),
     };
 
     private static uint U32(ReadOnlySpan<byte> file, int at) => BinaryPrimitives.ReadUInt32LittleEndian(file[at..]);

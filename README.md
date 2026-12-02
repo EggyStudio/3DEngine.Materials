@@ -33,7 +33,7 @@ binds it by reading the values it gives into its own textures and materials.
 | `Ktx2` | A KTX2 file's format, color space, size and levels, read from its bytes, the levels kept as they are |
 | `Ktx2Writer` | A picture of any size written as a KTX2 file of BC7 blocks in modes 6, 1 and 7, of BC1 of its red, green and blue, of BC3 of its red, green, blue and alpha, of BC5 of its red and green or of BC4 of its red, with all its levels, an sRGB color's averaged in linear light, a normal's renormalized and a surface's roughness widened by the slope variance they lose, the bytes `scripts/textures.py --encode` writes for the same picture, so a texture is made at run time without the script |
 | `PictureQuality` | The peak signal to noise ratio of a decoded picture against its source, whole or for the blocks of a BC7 picture written in each of its eight modes, the figure the encoder is read by |
-| `Texels` and `PictureFormat` | RGBA8, BC1, BC3, BC4, BC5 and BC7 in its eight modes, decoded to four bytes a texel as a GPU samples them |
+| `Texels` and `PictureFormat` | RGBA8, BC1, BC3, BC4, BC5 and BC7 in its eight modes, decoded to four bytes a texel, and BC6H in its fourteen modes, unsigned and signed, decoded to four halves a texel, as a GPU samples them |
 
 The writer's BC7 reaches 54 dB in mode 1's blocks, 55 dB in mode 6's and 42 dB in mode 7's on the
 reference picture of sixteen blocks, 47 dB over all of it, and its BC5 and BC4 reach 44 and 42 dB
@@ -53,7 +53,9 @@ alpha over a color along a line may take it, and one whose color is off a line s
 
 The decoders give what Pillow's give for 412 blocks, every partition of BC7's and pictures whose
 sides are not multiples of four among them (`dotnet test Materials.Tests`, against the reference
-`scripts/blocks.py` writes).
+`scripts/blocks.py` writes). BC6H is held to a port of bcdec's decoder for 32 cases, every mode and
+partition of both formats, since Pillow's is a byte clamped to 0 to 1 and misreads a negative
+value, and its unsigned decode is read against Pillow's within one level.
 
 ## Taking it into an engine
 
@@ -118,7 +120,8 @@ It stands on these conventions.
   glTF's index of refraction and a perceptual reflectance are each one function of it in
   `Reflectance`.
 - A decoded texel is four bytes as a GPU samples the format, a channel the format does not hold
-  reading zero and an alpha it does not hold 255.
+  reading zero and an alpha it does not hold 255. BC6H holds values a byte cannot, so
+  `Texels.DecodeHdr` gives four halves a texel, its alpha one.
 - `SurfaceResponse` gives each term in radiometric form, the diffuse term the albedo over pi, so
   an engine whose lights are given as the light a white diffuse surface returns multiplies them by
   pi.
@@ -150,7 +153,7 @@ var means = MaterialMeans.Of(material, host);
 host.SetMeanColor(texture, means.Color);
 ```
 
-A desktop GPU samples BC1, BC3, BC4, BC5 and BC7 as they are, and one that does not, a phone's among
+A desktop GPU samples BC1, BC3, BC4, BC5, BC6H and BC7 as they are, and one that does not, a phone's among
 them, takes the decoded levels. An engine binds a surface picture of `PictureLayout.Surface` as
 glTF's occlusion and metallic-roughness textures at once, since their channels are glTF's, and
 finds a role's channel in another layout by `PictureLayout.ChannelOf`.
@@ -227,3 +230,8 @@ dotnet test Materials.Tests
 ## License
 
 The Mozilla Public License 2.0, in [LICENSE](LICENSE).
+
+The BC6H decoder in `Materials/Texels.cs` and the reference decoder in `scripts/blocks.py` are
+ports of [bcdec](https://github.com/iOrange/bcdec), Copyright (c) 2022 Sergii Kudlai, published
+under the MIT License and the Unlicense at its author's choice, and the MIT License is taken for
+them. The notice is kept in full at the head of `scripts/blocks.py`.

@@ -40,4 +40,20 @@ public enum PictureFormat
     /// block holds one, then red, green and blue as a <see cref="Bc1Rgb"/> block holds them.
     /// </summary>
     Bc3,
+
+    /// <summary>
+    /// BC6H, 16 bytes a block, red, green and blue as unsigned half-precision floats, in one of
+    /// fourteen modes the block chooses.
+    /// </summary>
+    /// <remarks>
+    /// It holds no alpha, so a texel reads with an alpha of one, and its values reach 65504, far
+    /// past what a byte holds. <see cref="Texels.DecodeHdr"/> reads it, and
+    /// <see cref="Texels.Decode"/> does not.
+    /// </remarks>
+    Bc6h,
+
+    /// <summary>
+    /// BC6H with values of either sign, the same blocks read as signed half-precision floats.
+    /// </summary>
+    Bc6hSigned,
 }

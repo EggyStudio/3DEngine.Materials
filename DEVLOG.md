@@ -80,6 +80,12 @@ writer's BC3, its decode from BC1 and the alpha error of each texel in gray, 48 
 keeps the alpha to 40.93 dB where BC1 leaves it at 255, its color at 27.78 dB as BC1 holds it, in
 256 bytes, the size of BC7, which reads 34.72 dB in color and 45.47 dB in alpha.
 
+![](.github/assets/readings/2026-12-02-item-9-bc6h-decoder.webp)
+The fourteen modes of BC6H on a white ground, each as the module decodes it, as Pillow decodes it
+and as the difference of each texel in gray, 48 times over, so 6140 of 6144 texels read equal and 4
+differ by one level, 3 in mode 3 and 1 in mode 4, and the signed format, which Pillow misreads for
+negatives, is held to a port of bcdec by the tests.
+
 ## 2026-11-22
 
 ![](.github/assets/readings/2026-11-22-item-4-spheres.webp)

@@ -17,7 +17,7 @@ public static class Texels
     {
         PictureFormat.Rgba8 => 4,
         PictureFormat.Bc1 or PictureFormat.Bc1Rgb or PictureFormat.Bc4 => 8,
-        PictureFormat.Bc3 or PictureFormat.Bc5 or PictureFormat.Bc7 => 16,
+        PictureFormat.Bc3 or PictureFormat.Bc5 or PictureFormat.Bc7 or PictureFormat.Bc6h or PictureFormat.Bc6hSigned => 16,
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "No such picture format."),
     };
 
@@ -59,12 +59,9 @@ public static class Texels
     /// </exception>
     public static byte[] Decode(PictureFormat format, ReadOnlySpan<byte> data, int width, int height)
     {
-        var expected = ByteCount(format, width, height);
-        long decoded = 4L * width * height;
-        if (decoded > Array.MaxLength)
-            throw new ArgumentOutOfRangeException(nameof(width), $"A {width} by {height} picture decodes to {decoded} bytes, past the {Array.MaxLength} an array holds.");
-        if (data.Length != expected)
-            throw new ArgumentException($"A {width} by {height} picture in {format} holds {expected} bytes, and {data.Length} were given.", nameof(data));
+        if (format is PictureFormat.Bc6h or PictureFormat.Bc6hSigned)
+            throw new ArgumentException($"{format} holds values a byte cannot, which {nameof(DecodeHdr)} reads.", nameof(format));
+        CheckSize(format, data.Length, width, height, "bytes");
 
         var texels = new byte[4L * width * height];
         if (format == PictureFormat.Rgba8)
@@ -105,6 +102,61 @@ public static class Texels
         }
 
         return texels;
+    }
+
+    /// <summary>
+    /// The texels of a high dynamic range format decoded to four half-precision floats each, red,
+    /// green, blue and an alpha of one, rows from the top.
+    /// </summary>
+    /// <remarks>
+    /// A value is the half-precision float the block's endpoints and weights give by the integer
+    /// arithmetic of the Khronos Data Format Specification, the arithmetic of bcdec's decoder. A
+    /// block of one of the four modes the format reserves reads as zero in red, green and blue.
+    /// </remarks>
+    /// <param name="format"><see cref="PictureFormat.Bc6h"/> or
+    /// <see cref="PictureFormat.Bc6hSigned"/>.</param>
+    /// <param name="data">The texels, blocks in rows from the top, exactly <see cref="ByteCount"/>
+    /// bytes.</param>
+    /// <param name="width">The width in texels.</param>
+    /// <param name="height">The height in texels.</param>
+    /// <exception cref="ArgumentException">The format is not a high dynamic range one, or the data
+    /// is not the size the format and the size give.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The picture decodes to more halves than an array holds, <see cref="Array.MaxLength"/>.
+    /// </exception>
+    public static Half[] DecodeHdr(PictureFormat format, ReadOnlySpan<byte> data, int width, int height)
+    {
+        if (format is not (PictureFormat.Bc6h or PictureFormat.Bc6hSigned))
+            throw new ArgumentException($"{format} holds bytes, which {nameof(Decode)} reads.", nameof(format));
+        CheckSize(format, data.Length, width, height, "halves");
+
+        var texels = new Half[4L * width * height];
+        Span<ushort> block = stackalloc ushort[48];
+        int across = (width + 3) / 4, down = (height + 3) / 4;
+        for (int by = 0; by < down; by++)
+        for (int bx = 0; bx < across; bx++)
+        {
+            Bc6h(data.Slice((by * across + bx) * 16, 16), block, format == PictureFormat.Bc6hSigned);
+            for (int y = 0; y < 4 && by * 4 + y < height; y++)
+            for (int x = 0; x < 4 && bx * 4 + x < width; x++)
+            {
+                long at = ((long)(by * 4 + y) * width + bx * 4 + x) * 4;
+                for (int c = 0; c < 3; c++) texels[at + c] = BitConverter.UInt16BitsToHalf(block[(y * 4 + x) * 3 + c]);
+                texels[at + 3] = Half.One;
+            }
+        }
+
+        return texels;
+    }
+
+    private static void CheckSize(PictureFormat format, int length, int width, int height, string unit)
+    {
+        var expected = ByteCount(format, width, height);
+        long decoded = 4L * width * height;
+        if (decoded > Array.MaxLength)
+            throw new ArgumentOutOfRangeException(nameof(width), $"A {width} by {height} picture decodes to {decoded} {unit}, past the {Array.MaxLength} an array holds.");
+        if (length != expected)
+            throw new ArgumentException($"A {width} by {height} picture in {format} holds {expected} bytes, and {length} were given.", "data");
     }
 
     // -- BC1
@@ -312,6 +364,158 @@ public static class Texels
             if (rotation > 0)
                 (block[i * 4 + 3], block[i * 4 + rotation - 1]) = (block[i * 4 + rotation - 1], block[i * 4 + 3]);
         }
+    }
+
+    // -- BC6H
+    //
+    // The mode table, the partition table with its anchors and the unquantizing and half
+    // arithmetic below follow bcdec (https://github.com/iOrange/bcdec), Copyright (c) 2022 Sergii
+    // Kudlai, published under the MIT License and the Unlicense, the MIT License taken here, whose
+    // notice scripts/blocks.py carries in full.
+
+    // The code a block's header gives each mode, two bits for the first two and five for the
+    // others, from the Khronos Data Format Specification's table for BC6H. The four five-bit codes
+    // left over are reserved.
+    private static readonly byte[] Bc6hCodes = [0, 1, 2, 6, 10, 14, 18, 22, 26, 30, 3, 7, 11, 15];
+
+    // The bits of a mode's endpoint precision and of its three deltas, red, green and blue.
+    private static readonly byte[][] Bc6hPrecision =
+    [
+        [10, 5, 5, 5], [7, 6, 6, 6], [11, 5, 4, 4], [11, 4, 5, 4], [11, 4, 4, 5], [9, 5, 5, 5],
+        [8, 6, 5, 5], [8, 5, 6, 5], [8, 5, 5, 6], [6, 6, 6, 6], [10, 10, 10, 10], [11, 9, 9, 9],
+        [12, 8, 8, 8], [16, 4, 4, 4],
+    ];
+
+    // Where each field of a mode's endpoints sits in the block, in the order the bits come. A field
+    // reads as a channel, red, green or blue, the endpoint it belongs to, 0 and 1 the first
+    // subset's two ends and 2 and 3 the second's, then a colon and its width, then at and the bit
+    // of the endpoint it lands on where that is not the lowest, and a bang where its bits are in
+    // reverse order. The specification lays them out as a table of mode by mode.
+    private static readonly string[] Bc6hLayouts =
+    [
+        "g2:1@4 b2:1@4 b3:1@4 r0:10 g0:10 b0:10 r1:5 g3:1@4 g2:4 g1:5 b3:1 g3:4 b1:5 b3:1@1 b2:4 r2:5 b3:1@2 r3:5 b3:1@3",
+        "g2:1@5 g3:1@4 g3:1@5 r0:7 b3:1 b3:1@1 b2:1@4 g0:7 b2:1@5 b3:1@2 g2:1@4 b0:7 b3:1@3 b3:1@5 b3:1@4 r1:6 g2:4 g1:6 g3:4 b1:6 b2:4 r2:6 r3:6",
+        "r0:10 g0:10 b0:10 r1:5 r0:1@10 g2:4 g1:4 g0:1@10 b3:1 g3:4 b1:4 b0:1@10 b3:1@1 b2:4 r2:5 b3:1@2 r3:5 b3:1@3",
+        "r0:10 g0:10 b0:10 r1:4 r0:1@10 g3:1@4 g2:4 g1:5 g0:1@10 g3:4 b1:4 b0:1@10 b3:1@1 b2:4 r2:4 b3:1 b3:1@2 r3:4 g2:1@4 b3:1@3",
+        "r0:10 g0:10 b0:10 r1:4 r0:1@10 b2:1@4 g2:4 g1:4 g0:1@10 b3:1 g3:4 b1:5 b0:1@10 b2:4 r2:4 b3:1@1 b3:1@2 r3:4 b3:1@4 b3:1@3",
+        "r0:9 b2:1@4 g0:9 g2:1@4 b0:9 b3:1@4 r1:5 g3:1@4 g2:4 g1:5 b3:1 g3:4 b1:5 b3:1@1 b2:4 r2:5 b3:1@2 r3:5 b3:1@3",
+        "r0:8 g3:1@4 b2:1@4 g0:8 b3:1@2 g2:1@4 b0:8 b3:1@3 b3:1@4 r1:6 g2:4 g1:5 b3:1 g3:4 b1:5 b3:1@1 b2:4 r2:6 r3:6",
+        "r0:8 b3:1 b2:1@4 g0:8 g2:1@5 g2:1@4 b0:8 g3:1@5 b3:1@4 r1:5 g3:1@4 g2:4 g1:6 g3:4 b1:5 b3:1@1 b2:4 r2:5 b3:1@2 r3:5 b3:1@3",
+        "r0:8 b3:1@1 b2:1@4 g0:8 b2:1@5 g2:1@4 b0:8 b3:1@5 b3:1@4 r1:5 g3:1@4 g2:4 g1:5 b3:1 g3:4 b1:6 b2:4 r2:5 b3:1@2 r3:5 b3:1@3",
+        "r0:6 g3:1@4 b3:1 b3:1@1 b2:1@4 g0:6 g2:1@5 b2:1@5 b3:1@2 g2:1@4 b0:6 g3:1@5 b3:1@3 b3:1@5 b3:1@4 r1:6 g2:4 g1:6 g3:4 b1:6 b2:4 r2:6 r3:6",
+        "r0:10 g0:10 b0:10 r1:10 g1:10 b1:10",
+        "r0:10 g0:10 b0:10 r1:9 r0:1@10 g1:9 g0:1@10 b1:9 b0:1@10",
+        "r0:10 g0:10 b0:10 r1:8 r0:2@10! g1:8 g0:2@10! b1:8 b0:2@10!",
+        "r0:10 g0:10 b0:10 r1:4 r0:6@10! g1:4 g0:6@10! b1:4 b0:6@10!",
+    ];
+
+    private static readonly (int Slot, int Width, int Shift, bool Reversed)[][] Bc6hFields =
+        [.. Bc6hLayouts.Select(layout => layout.Split(' ').Select(field =>
+        {
+            var reversed = field.EndsWith('!');
+            var parts = field.TrimEnd('!').Split(':', '@');
+            return ("rgb".IndexOf(parts[0][0]) * 4 + parts[0][1] - '0', int.Parse(parts[1]), parts.Length > 2 ? int.Parse(parts[2]) : 0, reversed);
+        }).ToArray())];
+
+    // A block's 48 values, red, green and blue of sixteen texels as the bits of half-precision
+    // floats.
+    private static void Bc6h(ReadOnlySpan<byte> source, Span<ushort> block, bool signed)
+    {
+        var bits = BinaryPrimitives.ReadUInt128LittleEndian(source);
+        block.Clear();
+        int mode = Take(ref bits, 2);
+        if (mode > 1)
+        {
+            mode = Array.IndexOf(Bc6hCodes, (byte)(mode | Take(ref bits, 3) << 2));
+            if (mode < 0) return;
+        }
+
+        // Four endpoints of each channel, laid out as channel by four.
+        Span<int> e = stackalloc int[12];
+        foreach (var (slot, width, shift, reversed) in Bc6hFields[mode])
+        {
+            int value = Take(ref bits, width);
+            if (reversed)
+            {
+                int turned = 0;
+                for (int i = 0; i < width; i++) turned |= (value >> i & 1) << (width - 1 - i);
+                value = turned;
+            }
+
+            e[slot] |= value << shift;
+        }
+
+        int subsets = mode < 10 ? 2 : 1;
+        int partition = subsets == 2 ? Take(ref bits, 5) : 0;
+        var precision = Bc6hPrecision[mode];
+
+        // Only the first endpoint of a subset is whole. The others are the difference from it, but
+        // for the two modes that keep every endpoint whole.
+        bool delta = mode is not (9 or 10);
+        for (int c = 0; c < 3; c++)
+        {
+            int p = precision[0], d = precision[1 + c];
+            if (signed) e[c * 4] = SignExtend(e[c * 4], p);
+            for (int v = 1; v < subsets * 2; v++)
+            {
+                int x = e[c * 4 + v];
+                if (delta || signed) x = SignExtend(x, d);
+                if (delta)
+                {
+                    x = (x + e[c * 4]) & ((1 << p) - 1);
+                    if (signed) x = SignExtend(x, p);
+                }
+
+                e[c * 4 + v] = x;
+            }
+
+            for (int v = 0; v < subsets * 2; v++) e[c * 4 + v] = Unquantize(e[c * 4 + v], p, signed);
+        }
+
+        // The texel at an anchor, the first of a subset, has the top bit of its index left out.
+        int anchor = subsets == 2 ? SecondAnchor[partition] : -1;
+        int indexBits = subsets == 2 ? 3 : 4;
+        for (int i = 0; i < 16; i++)
+        {
+            int s = subsets == 2 ? TwoSubsets[partition][i] - '0' : 0;
+            int w = Weights[indexBits][Take(ref bits, i == 0 || i == anchor ? indexBits - 1 : indexBits)];
+            for (int c = 0; c < 3; c++)
+            {
+                int v = (e[c * 4 + 2 * s] * (64 - w) + e[c * 4 + 2 * s + 1] * w + 32) >> 6;
+                block[i * 3 + c] = Bc6hHalf(v, signed);
+            }
+        }
+    }
+
+    private static int SignExtend(int value, int bits) => value << (32 - bits) >> (32 - bits);
+
+    // An endpoint's value of the given bits widened to the sixteen a half-precision float's bits
+    // are scaled from, one bit fewer, 15, for the sign-magnitude values of the signed format.
+    private static int Unquantize(int value, int bits, bool signed)
+    {
+        if (!signed)
+        {
+            if (bits >= 15) return value;
+            if (value == 0) return 0;
+            if (value == (1 << bits) - 1) return 0xFFFF;
+            return ((value << 16) + 0x8000) >> bits;
+        }
+
+        if (bits >= 16) return value;
+        int magnitude = Math.Abs(value), widened;
+        if (magnitude == 0) widened = 0;
+        else if (magnitude >= (1 << (bits - 1)) - 1) widened = 0x7FFF;
+        else widened = ((magnitude << 15) + 0x4000) >> (bits - 1);
+        return value < 0 ? -widened : widened;
+    }
+
+    // An interpolated value scaled by 31 over 64, or over 32 for the signed format's sign and
+    // magnitude, to the bits of a half-precision float, whose largest finite value is 0x7BFF.
+    private static ushort Bc6hHalf(int value, bool signed)
+    {
+        if (!signed) return (ushort)(value * 31 >> 6);
+        int magnitude = (Math.Abs(value) * 31) >> 5;
+        return (ushort)(value < 0 ? 0x8000 | magnitude : magnitude);
     }
 
     private static int Take(ref UInt128 bits, int count)

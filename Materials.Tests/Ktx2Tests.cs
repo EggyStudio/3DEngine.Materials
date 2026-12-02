@@ -33,6 +33,8 @@ public class Ktx2Tests
     [InlineData(138u, PictureFormat.Bc3, ColorSpace.Srgb)]
     [InlineData(139u, PictureFormat.Bc4, ColorSpace.Linear)]
     [InlineData(141u, PictureFormat.Bc5, ColorSpace.Linear)]
+    [InlineData(143u, PictureFormat.Bc6h, ColorSpace.Linear)]
+    [InlineData(144u, PictureFormat.Bc6hSigned, ColorSpace.Linear)]
     [InlineData(145u, PictureFormat.Bc7, ColorSpace.Linear)]
     [InlineData(146u, PictureFormat.Bc7, ColorSpace.Srgb)]
     public void The_Vulkan_Format_Gives_The_Format_And_The_Color_Space(uint vkFormat, PictureFormat format, ColorSpace colorSpace)
@@ -40,6 +42,20 @@ public class Ktx2Tests
         var level = new byte[Texels.ByteCount(format, 4, 4)];
         var picture = Ktx2.Read(Ktx2Files.Write(vkFormat, 4, 4, [level]));
         Assert.Equal((format, colorSpace), (picture.Format, picture.ColorSpace));
+    }
+
+    [Fact]
+    public void A_Bc6h_File_Decodes_To_Halves_By_Its_Own_Method_And_Not_To_Bytes()
+    {
+        // A reserved header decodes to zero in red, green and blue, and the alpha is one.
+        var block = new byte[16];
+        block[0] = 19;
+        var picture = Ktx2.Read(Ktx2Files.Write(143, 4, 4, [block]));
+
+        var halves = picture.DecodeHdr();
+        Assert.Equal(64, halves.Length);
+        Assert.Equal([Half.Zero, Half.Zero, Half.Zero, Half.One], halves[..4]);
+        Assert.Throws<ArgumentException>(() => picture.Decode());
     }
 
     [Fact]

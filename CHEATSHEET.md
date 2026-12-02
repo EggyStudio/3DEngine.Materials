@@ -285,6 +285,7 @@ int Height { get; }                                      // The height of level 
 IReadOnlyList<byte[]> Levels { get; }                    // Each level's texels in Format, level 0 first
 (int Width, int Height) LevelSize(int level);            // A level's width and height in texels
 byte[] Decode(int level = 0);                            // A level decoded to four bytes a texel, as Decode gives it
+Half[] DecodeHdr(int level = 0);                         // A level of BC6H decoded to four half-precision floats a texel, as DecodeHdr gives it
 Ktx2 Read(ReadOnlySpan<byte> file);                      // Reads a KTX2 file from its bytes
 
 class Ktx2Writer                                         // A picture written as a KTX2 file of BC7 blocks with its levels down to a texel, the bytes scripts/textures.py writes for the same picture, so an engine makes a texture at run time without the script
@@ -300,6 +301,7 @@ class Texels                                             // A picture's texels i
 int BlockBytes(PictureFormat format);                    // How many bytes a block of the format holds, or 4 for a texel of Rgba8
 long ByteCount(PictureFormat format, int width, int height);  // How many bytes a picture of the size holds in the format, in whole blocks
 byte[] Decode(PictureFormat format, ReadOnlySpan<byte> data, int width, int height);  // The texels decoded to four bytes each, red, green, blue and alpha, rows from the top, as a GPU samples the format before any sRGB is decoded
+Half[] DecodeHdr(PictureFormat format, ReadOnlySpan<byte> data, int width, int height);  // The texels of a high dynamic range format decoded to four half-precision floats each, red, green, blue and an alpha of one, rows from the top
 
 enum PictureFormat                                       // How a picture's texels are stored, plain or in the blocks a GPU samples as they are
 Rgba8 = 0,                                               // Four bytes a texel, red, green, blue and alpha
@@ -309,4 +311,6 @@ Bc4 = 3,                                                 // BC4, 8 bytes a block
 Bc5 = 4,                                                 // BC5, 16 bytes a block, two channels, each a Bc4 block
 Bc7 = 5,                                                 // BC7, 16 bytes a block, four channels in one of eight modes the block chooses
 Bc3 = 6,                                                 // BC3, 16 bytes a block, an alpha of eight levels between two ends as a Bc4 block holds one, then red, green and blue as a Bc1Rgb block holds them
+Bc6h = 7,                                                // BC6H, 16 bytes a block, red, green and blue as unsigned half-precision floats, in one of fourteen modes the block chooses
+Bc6hSigned = 8,                                          // BC6H with values of either sign, the same blocks read as signed half-precision floats
 ```
