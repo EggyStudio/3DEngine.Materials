@@ -52,6 +52,8 @@ public class MaterialFileTests
             ClearcoatRoughness = 0.15f,
             SheenColor = new Vector3(0.8f, 0.6f, 0.4f),
             SheenRoughness = 0.55f,
+            AnisotropyStrength = 0.6f,
+            AnisotropyRotation = 0.5f,
             AlphaMode = AlphaMode.Blend,
             AlphaCutoff = 0.3f,
             DoubleSided = true,
@@ -62,6 +64,7 @@ public class MaterialFileTests
                 new MaterialPicture("other/normal.ktx2", PictureLayout.Normal),
                 new MaterialPicture("set/depth.ktx2", new PictureLayout(null, PictureRole.Depth, null, null)),
                 new MaterialPicture("set/cloth.ktx2", new PictureLayout(PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenRoughness)),
+                new MaterialPicture("set/brushed.ktx2", new PictureLayout(PictureRole.AnisotropyX, PictureRole.AnisotropyY, PictureRole.AnisotropyStrength, null)),
             ],
         };
         var text = MaterialFile.Write(material, "set/leaf.material.json");
@@ -78,6 +81,7 @@ public class MaterialFileTests
     [InlineData("""{"format": "material/1", "alphaMode": "cutout"}""", "gives alphaMode as cutout, where opaque, mask, blend belong")]
     [InlineData("""{"format": "material/1", "pictures": [{"path": "a.ktx2", "layout": "albedo"}]}""", "the layout albedo")]
     [InlineData("""{"format": "material/1", "pictures": [{"path": "a.ktx2", "layout": ["normalX", null, null, null]}]}""", "stand together")]
+    [InlineData("""{"format": "material/1", "pictures": [{"path": "a.ktx2", "layout": ["anisotropyX", null, null, null]}]}""", "anisotropy's X and Y stand together")]
     [InlineData("""{"format": "material/1", "baseColor": [1, 1, 1]}""", "no array of 4 numbers")]
     [InlineData("""not json""", "is no JSON")]
     public void A_Broken_File_Is_Refused_With_The_Reason(string json, string reason)

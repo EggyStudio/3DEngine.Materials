@@ -145,6 +145,43 @@ None yet.
 
 ## Replies
 
+Item 8, anisotropy, in the commit carrying this line. `KHR_materials_anisotropy` is read as the
+extension defines it. `MaterialDescription` gains `AnisotropyStrength`, zero to one and defaulting
+to zero, and `AnisotropyRotation` in radians, with `PictureRole.AnisotropyX`, `AnisotropyY` and
+`AnisotropyStrength`, all linear, in glTF's red, green and blue of one picture, and a layout rule
+that the X and the Y stand together as the normal's do. The material file has both factors, the
+import reads them and the texture, and `MaterialMeans` carries the strength's mean alone, since
+directions of opposite ways average to none. The response is `AnisotropicAlphas`, the alpha across
+the roughness squared and the alpha along it mixed toward one by the strength squared,
+`AnisotropicDirection`, the texel's red and green made a unit and turned by the rotation with the
+tangent as the fallback for a texel of none, `AnisotropicDistribution` and `AnisotropicVisibility`
+in the frame with X along the stretch, and `AnisotropicLobe`, their product. Each is read against
+the extension's formulas by hand, the distribution along the normal, the tangent and the bitangent
+and the alphas and directions at points worked out, and with equal alphas against the isotropic
+distribution and visibility, a strength of zero giving the isotropic lobe. Two choices are mine
+and are disputable. First, the visibility is not clamped to zero and one as the extension's
+reference code has it. The clamp cut the lobe's albedo at a roughness of 0.3 and an eye cosine of
+0.2 to 0.25 where the isotropic lobe has 0.915, so a strength of zero would not have been the
+isotropic lobe and the integral would not have met the table; without it the quadrature of the
+lobe at no strength meets the split sum's table within 0.01 at three points, and the remarks of
+`AnisotropicVisibility` say so and a test holds a visibility past one. Second, the light from all
+around has no direction along the surface, so `HitShares` takes the strength as one more trailing
+defaulted parameter and reads the base's shares at `AnisotropicRoughness`, the square root of the
+root mean square of the two alphas, not at the roughness the extension suggests for a prefiltered
+environment. I measured the albedo of the lobe by a quadrature of 400 polar by 360 azimuthal steps,
+at roughnesses 0.15 to 1, strengths 0.25 to 1, eye cosines 0.9, 0.5 and 0.2 and five orientations
+of the eye to the stretch, against the table read at four candidate roughnesses. The isotropic
+albedo at the rms roughness is within 0.034 of the orientations' mean everywhere and within 0.01 at
+a strength of a half or under from a roughness of 0.5, where the base roughness is off by up to
+0.46 and the geometric mean of the alphas by up to 0.43, both at a strength of one. What no
+isotropic lobe holds is the spread across the orientations, up to 0.27 at a grazing eye, which a
+lamp's lobe has and the share of the light from all around cannot, and the remarks say so. Six of
+those points are tests within 0.036. The sheet is `2026-12-02-item-8-anisotropy.webp`, a gold metal
+of roughness 0.35 at strengths 0 to 1, the tangent running round the sphere's vertical axis, the
+highlight a round spot at none that stretches into a band along the brushing as the strength
+rises, and below it the same turned a quarter, the band standing along the meridian. The strict
+build is clean with 243 tests passing (`dotnet test Materials.Tests`).
+
 Item 8, sheen, in the commit carrying this line. `KHR_materials_sheen` is read as the extension
 defines it. `MaterialDescription` gains `SheenColor`, each channel zero to one and defaulting to
 black, and `SheenRoughness`, zero to one and defaulting to zero, with `PictureRole.SheenColor`, a

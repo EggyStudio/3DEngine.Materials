@@ -41,6 +41,12 @@ and under a sheen to the right, pale over the blue and amber over the red, the s
 the light at a low roughness, which widens and softens over the whole sphere as the roughness rises
 and takes the base's color toward its own.
 
+![](.github/assets/readings/2026-12-02-item-8-anisotropy.webp)
+A gold metal of roughness 0.35 in two rows of seven, its anisotropy 0 on the left to 1 on the right,
+the tangent running round the sphere's vertical axis above and turned a quarter below, the highlight
+a round spot at none that stretches into a band along the brushing as the strength rises, and across
+it in the second row.
+
 ## 2026-11-22
 
 ![](.github/assets/readings/2026-11-22-item-4-spheres.webp)

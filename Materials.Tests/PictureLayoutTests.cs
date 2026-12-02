@@ -51,6 +51,16 @@ public class PictureLayoutTests
     }
 
     [Fact]
+    public void The_Anisotropy_Picture_Holds_Its_Direction_And_Strength_As_Gltf_Packs_Them()
+    {
+        var layout = new PictureLayout(PictureRole.AnisotropyX, PictureRole.AnisotropyY, PictureRole.AnisotropyStrength, null);
+        Assert.Equal((0, 1, 2), (layout.ChannelOf(PictureRole.AnisotropyX), layout.ChannelOf(PictureRole.AnisotropyY), layout.ChannelOf(PictureRole.AnisotropyStrength)));
+        Assert.Equal(ColorSpace.Linear, layout.ColorSpace);
+        // A strength alone, with no direction to stretch along, is a layout of its own.
+        Assert.Equal(2, new PictureLayout(null, null, PictureRole.AnisotropyStrength, null).ChannelOf(PictureRole.AnisotropyStrength));
+    }
+
+    [Fact]
     public void A_Normal_Of_Three_Channels_Is_Held()
     {
         var layout = new PictureLayout(PictureRole.NormalX, PictureRole.NormalY, PictureRole.NormalZ, null);
@@ -66,6 +76,8 @@ public class PictureLayoutTests
     [InlineData(PictureRole.Roughness, PictureRole.Roughness, null, null, "names it 2 times")]
     [InlineData(PictureRole.NormalX, null, null, null, "stand together")]
     [InlineData(null, null, PictureRole.NormalZ, null, "stand together")]
+    [InlineData(PictureRole.AnisotropyX, null, PictureRole.AnisotropyStrength, null, "anisotropy's X and Y stand together")]
+    [InlineData(null, PictureRole.AnisotropyY, null, null, "anisotropy's X and Y stand together")]
     public void A_Layout_That_Breaks_A_Rule_Is_Refused_With_The_Rule(PictureRole? r, PictureRole? g, PictureRole? b, PictureRole? a, string rule)
     {
         Assert.Contains(rule, Assert.Throws<ArgumentException>(() => new PictureLayout(r, g, b, a)).Message);

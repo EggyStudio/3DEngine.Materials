@@ -25,6 +25,9 @@ Clearcoat = 11,                                          // How much of a clear 
 ClearcoatRoughness = 12,                                 // The perceptual roughness of the clear coat, its square the coat's GGX alpha, linear
 SheenColor = 13,                                         // The color of the sheen on the surface's fibers, as glTF's KHR_materials_sheen names it, sRGB
 SheenRoughness = 14,                                     // The perceptual roughness of the sheen, its square the lobe's alpha, linear, which glTF keeps in the alpha of the sheen color's picture or in a picture of its own
+AnisotropyX = 15,                                        // The anisotropy direction's X, along the tangent, from zero for -1 to one for +1, as glTF's KHR_materials_anisotropy keeps it in the red of its picture, linear
+AnisotropyY = 16,                                        // The anisotropy direction's Y, along the bitangent, from zero for -1 to one for +1, linear
+AnisotropyStrength = 17,                                 // How anisotropic the surface is, one for the most, which glTF keeps in the blue of the anisotropy picture, linear
 
 record PictureLayout                                     // What each of a picture's four channels holds, red, green, blue and alpha, nothing where one holds nothing, and the color space it is read in
 PictureLayout(PictureRole? r, PictureRole? g, PictureRole? b, PictureRole? a);  // A layout of the four channels' roles
@@ -65,6 +68,8 @@ float Clearcoat { get; init; }                           // How much of a clear 
 float ClearcoatRoughness { get; init; }                  // The perceptual roughness of the clear coat, from zero to one, its square the coat's GGX alpha
 Vector3 SheenColor { get; init; }                        // The color of the sheen on the surface's fibers in linear numbers from zero to one, black for none, as glTF's KHR_materials_sheen names it
 float SheenRoughness { get; init; }                      // The perceptual roughness of the sheen, from zero to one, its square the lobe's alpha
+float AnisotropyStrength { get; init; }                  // How anisotropic the surface's highlight is, from zero for round to one for the most stretched, as glTF's KHR_materials_anisotropy names it
+float AnisotropyRotation { get; init; }                  // The angle in radians, counter-clockwise from the tangent toward the bitangent, that the direction of the stretch is turned by, which the anisotropy picture's own direction is read with when there is one
 AlphaMode AlphaMode { get; init; }                       // How the opacity is read
 float AlphaCutoff { get; init; }                         // The opacity a texel reaches to be drawn under Mask
 bool DoubleSided { get; init; }                          // Whether the surface is seen from behind as well as from the front
@@ -186,7 +191,7 @@ Grass = 3,                                               // A card of grass blad
 
 record struct MaterialMeans                              // A material's means over its surface, which a far card, a picture of many surfaces at once, or a field of the scene's light is painted with where the pictures themselves are too fine to read
 int LongestSide = 64;                                    // The longest side of the level the means are read from, the first level of each picture that fits it, so a picture's cost is a few thousand texels whatever its size
-MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f, Vector3 SheenColor = default, float SheenRoughness = 0f);
+MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f, Vector3 SheenColor = default, float SheenRoughness = 0f, float AnisotropyStrength = 0f);
 Vector3 Color { get; init; }                             // The base color's mean in linear numbers, over the texels the opacity covers
 float Opacity { get; init; }                             // The share of the surface the opacity covers, one for an opaque material
 float Occlusion { get; init; }                           // The occlusion's mean as the material applies it, one for none
@@ -197,6 +202,7 @@ float Clearcoat { get; init; }                           // The clear coat's mea
 float ClearcoatRoughness { get; init; }                  // The clear coat's perceptual roughness's mean
 Vector3 SheenColor { get; init; }                        // The sheen color's mean in linear numbers, black where the material has no sheen
 float SheenRoughness { get; init; }                      // The sheen's perceptual roughness's mean
+float AnisotropyStrength { get; init; }                  // The anisotropy strength's mean, which is no mean of the direction, since directions of opposite ways average to none
 MaterialMeans Of(MaterialDescription material, IMaterialFiles files);  // The means of a material, its pictures read through the engine's files
 
 interface IMaterialFiles                                 // The engine's files, by the paths a material's pictures name, the one thing the module asks of an engine
@@ -228,7 +234,13 @@ float SheenLobe(float sheenRoughness, float nv, float nl, float nh, float floor 
 float SheenAlbedo(float sheenRoughness, float nv);       // The share of the light from all around the sheen's lobe sends back to the eye with a color of one, the lobe's cosine weighted integral, read from a 33 by 33 table of the lobe
 float SheenScaling(Vector3 sheenColor, float sheenRoughness, float nv, float nl);  // The share the base keeps under a sheen, one less the sheen color's largest channel times the sheen's albedo, as KHR_materials_sheen scales the base
 float SheenScaling(Vector3 sheenColor, float sheenRoughness, float nv);  // The share the base keeps under a sheen for light from all around
-(Vector3 Diffuse, Vector3 Glossy) HitShares(SurfaceResponse.HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f, Vector3 sheenColor = default, float sheenRoughness = 0f);  // The weights a probe's ray gives a surface it meets in a form, the diffuse color that takes the light from all around and the glossy share that takes the light along the mirror way
+(float Along, float Across) AnisotropicAlphas(float roughness, float strength, float floor = 0f);  // The two alphas of an anisotropic lobe, along the direction the highlight stretches and across it, as KHR_materials_anisotropy gives them
+Vector2 AnisotropicDirection(float red, float green, float rotation);  // The direction an anisotropic lobe stretches along in the surface's tangent plane, from the anisotropy picture's red and green and the material's rotation, as the extension gives it
+float AnisotropicDistribution(Vector3 half, float alphaAlong, float alphaAcross);  // Burley's anisotropic GGX distribution at a half way in the surface's frame
+float AnisotropicVisibility(Vector3 eye, Vector3 light, float alphaAlong, float alphaAcross);  // Smith's height-correlated visibility for the anisotropic lobe, G over 4 nl nv, with the vectors in the surface's frame
+float AnisotropicLobe(float roughness, float strength, Vector3 eye, Vector3 light, float floor = 0f);  // The anisotropic specular lobe of a lamp, the distribution times the visibility with no Fresnel, in the surface's frame
+float AnisotropicRoughness(float roughness, float strength);  // The perceptual roughness of the isotropic lobe that stands for an anisotropic one where only the eye's angle is known, as light from all around is read
+(Vector3 Diffuse, Vector3 Glossy) HitShares(SurfaceResponse.HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f, Vector3 sheenColor = default, float sheenRoughness = 0f, float anisotropy = 0f);  // The weights a probe's ray gives a surface it meets in a form, the diffuse color that takes the light from all around and the glossy share that takes the light along the mirror way
 
 class Prototypes                                         // The prototype materials a level is blocked out with, a grid of a meter's cells tinted by a color for each part of a level, so a reader tells what each surface is for before it has textures of its own
 float Roughness = 0.85f;                                 // The roughness of every prototype

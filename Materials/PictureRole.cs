@@ -85,4 +85,21 @@ public enum PictureRole
     /// keeps in the alpha of the sheen color's picture or in a picture of its own.
     /// </summary>
     SheenRoughness,
+
+    /// <summary>
+    /// The anisotropy direction's X, along the tangent, from zero for -1 to one for +1, as glTF's
+    /// <c>KHR_materials_anisotropy</c> keeps it in the red of its picture, linear.
+    /// </summary>
+    AnisotropyX,
+
+    /// <summary>
+    /// The anisotropy direction's Y, along the bitangent, from zero for -1 to one for +1, linear.
+    /// </summary>
+    AnisotropyY,
+
+    /// <summary>
+    /// How anisotropic the surface is, one for the most, which glTF keeps in the blue of the
+    /// anisotropy picture, linear.
+    /// </summary>
+    AnisotropyStrength,
 }

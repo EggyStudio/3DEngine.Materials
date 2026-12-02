@@ -117,6 +117,8 @@ public sealed record PictureLayout
 
         bool x = channels.Contains(PictureRole.NormalX), y = channels.Contains(PictureRole.NormalY), z = channels.Contains(PictureRole.NormalZ);
         if (x != y || (z && !x)) return "The normal's X and Y stand together, with its Z beside them or rebuilt.";
+        if (channels.Contains(PictureRole.AnisotropyX) != channels.Contains(PictureRole.AnisotropyY))
+            return "The anisotropy's X and Y stand together.";
         return null;
     }
 

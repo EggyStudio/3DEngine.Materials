@@ -99,6 +99,24 @@ public sealed record MaterialDescription
     /// </summary>
     public float SheenRoughness { get; init; }
 
+    /// <summary>
+    /// How anisotropic the surface's highlight is, from zero for round to one for the most
+    /// stretched, as glTF's <c>KHR_materials_anisotropy</c> names it.
+    /// </summary>
+    /// <remarks>
+    /// The highlight stretches along a direction in the surface's tangent plane, which brushed
+    /// metal and hair show, and the roughness is its width across that direction. The mesh needs a
+    /// tangent for the direction to mean anything.
+    /// </remarks>
+    public float AnisotropyStrength { get; init; }
+
+    /// <summary>
+    /// The angle in radians, counter-clockwise from the tangent toward the bitangent, that the
+    /// direction of the stretch is turned by, which the anisotropy picture's own direction is read
+    /// with when there is one.
+    /// </summary>
+    public float AnisotropyRotation { get; init; }
+
     /// <summary>How the opacity is read.</summary>
     public AlphaMode AlphaMode { get; init; } = AlphaMode.Opaque;
 
@@ -130,7 +148,8 @@ public sealed record MaterialDescription
         && NormalScale == other.NormalScale && OcclusionStrength == other.OcclusionStrength
         && DiffuseTransmission == other.DiffuseTransmission && Clearcoat == other.Clearcoat
         && ClearcoatRoughness == other.ClearcoatRoughness && SheenColor == other.SheenColor
-        && SheenRoughness == other.SheenRoughness && AlphaMode == other.AlphaMode
+        && SheenRoughness == other.SheenRoughness && AnisotropyStrength == other.AnisotropyStrength
+        && AnisotropyRotation == other.AnisotropyRotation && AlphaMode == other.AlphaMode
         && AlphaCutoff == other.AlphaCutoff && DoubleSided == other.DoubleSided && Pictures.SequenceEqual(other.Pictures)
         && Equals(Sound, other.Sound) && Equals(Body, other.Body);
 
@@ -154,6 +173,8 @@ public sealed record MaterialDescription
         hash.Add(ClearcoatRoughness);
         hash.Add(SheenColor);
         hash.Add(SheenRoughness);
+        hash.Add(AnisotropyStrength);
+        hash.Add(AnisotropyRotation);
         hash.Add(AlphaMode);
         hash.Add(AlphaCutoff);
         hash.Add(DoubleSided);
@@ -200,6 +221,8 @@ public sealed record MaterialDescription
         Within("SheenColor.Y", SheenColor.Y, 0, 1);
         Within("SheenColor.Z", SheenColor.Z, 0, 1);
         Within(nameof(SheenRoughness), SheenRoughness, 0, 1);
+        Within(nameof(AnisotropyStrength), AnisotropyStrength, 0, 1);
+        if (!float.IsFinite(AnisotropyRotation)) problems.Add($"AnisotropyRotation is {AnisotropyRotation}, where a finite number belongs.");
         Within(nameof(AlphaCutoff), AlphaCutoff, 0, 1);
         if (!(Emissive.X >= 0 && Emissive.Y >= 0 && Emissive.Z >= 0 && float.IsFinite(Emissive.X + Emissive.Y + Emissive.Z)))
             problems.Add($"Emissive is {Emissive}, where a light of zero or more in each channel belongs.");

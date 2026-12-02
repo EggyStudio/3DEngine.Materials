@@ -84,6 +84,7 @@ public static class MaterialImport
         var transmission = Extension(extensions, "KHR_materials_diffuse_transmission");
         var coat = Extension(extensions, "KHR_materials_clearcoat");
         var sheen = Extension(extensions, "KHR_materials_sheen");
+        var anisotropy = Extension(extensions, "KHR_materials_anisotropy");
         var sheenColor = Numbers(sheen, "sheenColorFactor", [0f, 0f, 0f], Where);
 
         var roles = new List<(string Path, PictureLayout Layout)>();
@@ -102,6 +103,7 @@ public static class MaterialImport
         Take(coat, "clearcoatRoughnessTexture", new PictureLayout(null, PictureRole.ClearcoatRoughness, null, null));
         Take(sheen, "sheenColorTexture", new PictureLayout(PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenColor, null));
         Take(sheen, "sheenRoughnessTexture", new PictureLayout(null, null, null, PictureRole.SheenRoughness));
+        Take(anisotropy, "anisotropyTexture", new PictureLayout(PictureRole.AnisotropyX, PictureRole.AnisotropyY, PictureRole.AnisotropyStrength, null));
 
         var alpha = material.TryGetProperty("alphaMode", out var mode) ? mode.GetString() : "OPAQUE";
         var description = new MaterialDescription
@@ -123,6 +125,8 @@ public static class MaterialImport
             ClearcoatRoughness = Number(coat, "clearcoatRoughnessFactor", 0f, Where),
             SheenColor = new Vector3(sheenColor[0], sheenColor[1], sheenColor[2]),
             SheenRoughness = Number(sheen, "sheenRoughnessFactor", 0f, Where),
+            AnisotropyStrength = Number(anisotropy, "anisotropyStrength", 0f, Where),
+            AnisotropyRotation = Number(anisotropy, "anisotropyRotation", 0f, Where),
             AlphaMode = alpha switch
             {
                 "OPAQUE" => AlphaMode.Opaque,

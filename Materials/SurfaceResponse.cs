@@ -392,6 +392,140 @@ public static class SurfaceResponse
         1f - MathF.Max(sheenColor.X, MathF.Max(sheenColor.Y, sheenColor.Z)) * SheenAlbedo(sheenRoughness, nv);
 
     /// <summary>
+    /// The two alphas of an anisotropic lobe, along the direction the highlight stretches and
+    /// across it, as <c>KHR_materials_anisotropy</c> gives them.
+    /// </summary>
+    /// <remarks>
+    /// The alpha across the stretch is the isotropic one, the roughness squared, and the alpha
+    /// along it is that mixed toward one by the strength's square, so a strength of zero gives the
+    /// isotropic lobe and a strength of one a lobe as wide as it can be along the stretch.
+    /// </remarks>
+    /// <param name="roughness">The perceptual roughness.</param>
+    /// <param name="strength">How anisotropic the lobe is, from zero to one.</param>
+    /// <param name="floor">The least roughness the response takes, as in
+    /// <see cref="Alpha"/>.</param>
+    public static (float Along, float Across) AnisotropicAlphas(float roughness, float strength, float floor = 0f)
+    {
+        var across = Alpha(roughness, floor);
+        return (float.Lerp(across, 1f, strength * strength), across);
+    }
+
+    /// <summary>
+    /// The direction an anisotropic lobe stretches along in the surface's tangent plane, from the
+    /// anisotropy picture's red and green and the material's rotation, as the extension gives it.
+    /// </summary>
+    /// <remarks>
+    /// The texel's red and green are taken from zero to one to minus one to one, the vector is made
+    /// a unit length and turned counter-clockwise by the rotation from the tangent toward the
+    /// bitangent. A texel that holds no direction, red and green both at a half, falls back to the
+    /// tangent, which the extension's default texel also gives.
+    /// </remarks>
+    /// <param name="red">The picture's red, the direction's tangent part from zero for -1 to one
+    /// for +1.</param>
+    /// <param name="green">The picture's green, the direction's bitangent part, in the same
+    /// terms.</param>
+    /// <param name="rotation">The material's rotation in radians.</param>
+    public static Vector2 AnisotropicDirection(float red, float green, float rotation)
+    {
+        var direction = new Vector2(red * 2f - 1f, green * 2f - 1f);
+        direction = direction.LengthSquared() < 1e-12f ? Vector2.UnitX : Vector2.Normalize(direction);
+        var (sin, cos) = MathF.SinCos(rotation);
+        return new Vector2(cos * direction.X - sin * direction.Y, sin * direction.X + cos * direction.Y);
+    }
+
+    /// <summary>
+    /// Burley's anisotropic GGX distribution at a half way in the surface's frame.
+    /// </summary>
+    /// <remarks>
+    /// With the two alphas equal it is <see cref="Distribution"/>. The frame has X along the
+    /// stretch, Y across it in the surface and Z along the normal.
+    /// </remarks>
+    /// <param name="half">The half way, a unit vector in the surface's frame.</param>
+    /// <param name="alphaAlong">The alpha along the stretch.</param>
+    /// <param name="alphaAcross">The alpha across it.</param>
+    public static float AnisotropicDistribution(Vector3 half, float alphaAlong, float alphaAcross)
+    {
+        var a2 = alphaAlong * alphaAcross;
+        var f = new Vector3(alphaAcross * half.X, alphaAlong * half.Y, a2 * half.Z);
+        var w2 = a2 / Vector3.Dot(f, f);
+        return a2 * w2 * w2 / MathF.PI;
+    }
+
+    /// <summary>
+    /// Smith's height-correlated visibility for the anisotropic lobe, G over 4 nl nv, with the
+    /// vectors in the surface's frame.
+    /// </summary>
+    /// <remarks>
+    /// The extension's reference code clamps this to between zero and one, and this does not. The
+    /// clamp cuts the lobe hard near a grazing eye, where the albedo at a roughness of 0.3 and an
+    /// eye cosine of 0.2 falls to 0.25 against the isotropic lobe's 0.915, so that a strength of
+    /// zero would no longer give <see cref="Visibility"/> and the lobe's integral would no longer
+    /// meet the table <see cref="DirectionalAlbedo"/> reads. Without it a strength of zero is the
+    /// isotropic lobe exactly, and the clamp's only effect, a cap on the visibility where both
+    /// cosines are near zero, is lost.
+    /// </remarks>
+    /// <param name="eye">The way to the eye, a unit vector in the surface's frame.</param>
+    /// <param name="light">The way to the light, a unit vector in the same frame.</param>
+    /// <param name="alphaAlong">The alpha along the stretch.</param>
+    /// <param name="alphaAcross">The alpha across it.</param>
+    public static float AnisotropicVisibility(Vector3 eye, Vector3 light, float alphaAlong, float alphaAcross)
+    {
+        var masking = light.Z * new Vector3(alphaAlong * eye.X, alphaAcross * eye.Y, eye.Z).Length();
+        var shadowing = eye.Z * new Vector3(alphaAlong * light.X, alphaAcross * light.Y, light.Z).Length();
+        return 0.5f / (masking + shadowing);
+    }
+
+    /// <summary>
+    /// The anisotropic specular lobe of a lamp, the distribution times the visibility with no
+    /// Fresnel, in the surface's frame.
+    /// </summary>
+    /// <param name="roughness">The perceptual roughness.</param>
+    /// <param name="strength">How anisotropic the lobe is, from zero to one.</param>
+    /// <param name="eye">The way to the eye, a unit vector with X along the stretch, Y across it in
+    /// the surface and Z along the normal.</param>
+    /// <param name="light">The way to the light, in the same frame.</param>
+    /// <param name="floor">The least roughness the response takes, as in
+    /// <see cref="Alpha"/>.</param>
+    public static float AnisotropicLobe(float roughness, float strength, Vector3 eye, Vector3 light, float floor = 0f)
+    {
+        var (along, across) = AnisotropicAlphas(roughness, strength, floor);
+        return AnisotropicDistribution(Vector3.Normalize(eye + light), along, across)
+            * AnisotropicVisibility(eye, light, along, across);
+    }
+
+    /// <summary>
+    /// The perceptual roughness of the isotropic lobe that stands for an anisotropic one where only
+    /// the eye's angle is known, as light from all around is read.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is the square root of the root mean square of the two alphas, so that a strength of zero
+    /// gives the roughness back and a strength of one at a roughness of zero gives 0.84, the lobe
+    /// being widest along the stretch. The lobe's light from all around depends on which way the
+    /// eye lies to the stretch, and an isotropic lobe has no such way, so this is the one lobe
+    /// that comes nearest over the whole of them.
+    /// </para>
+    /// <para>
+    /// It was chosen against the lobe's integral with a Fresnel of one, summed over the light at
+    /// eye cosines of 0.9, 0.5 and 0.2, at roughnesses of 0.15 to one, strengths of 0.25 to one and
+    /// five orientations of the eye to the stretch from along it to across it. The albedo of the
+    /// isotropic lobe at this roughness is within 0.034 of the mean of the orientations everywhere,
+    /// and within 0.01 for a strength of a half or under at a roughness of 0.5 or over. The
+    /// roughness itself, which the extension suggests for a prefiltered environment, is off by up
+    /// to 0.46, and the geometric mean of the alphas by up to 0.43, at a strength of one. What no
+    /// isotropic lobe holds is the spread across the orientations, up to 0.27 at a grazing eye,
+    /// which a lamp's lobe has and the share of the light from all around does not.
+    /// </para>
+    /// </remarks>
+    /// <param name="roughness">The perceptual roughness across the stretch.</param>
+    /// <param name="strength">How anisotropic the lobe is, from zero to one.</param>
+    public static float AnisotropicRoughness(float roughness, float strength)
+    {
+        var (along, across) = AnisotropicAlphas(roughness, strength);
+        return MathF.Sqrt(MathF.Sqrt((along * along + across * across) * 0.5f));
+    }
+
+    /// <summary>
     /// The weights a probe's ray gives a surface it meets in a form, the diffuse color that takes
     /// the light from all around and the glossy share that takes the light along the mirror way.
     /// </summary>
@@ -420,9 +554,12 @@ public static class SurfaceResponse
     /// its color times <see cref="SheenAlbedo"/> to the glossy share, under the coat if there
     /// is one.</param>
     /// <param name="sheenRoughness">The sheen's perceptual roughness.</param>
-    public static (Vector3 Diffuse, Vector3 Glossy) HitShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f, Vector3 sheenColor = default, float sheenRoughness = 0f)
+    /// <param name="anisotropy">How anisotropic the base's lobe is, none as given by default. The
+    /// base's shares are read at <see cref="AnisotropicRoughness"/>, since light from all around
+    /// has no direction along the surface to stretch the lobe by.</param>
+    public static (Vector3 Diffuse, Vector3 Glossy) HitShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f, Vector3 sheenColor = default, float sheenRoughness = 0f, float anisotropy = 0f)
     {
-        var (diffuse, glossy) = BaseShares(form, paint, metallic, roughness, reflectance, nv, multipleScattering);
+        var (diffuse, glossy) = BaseShares(form, paint, metallic, anisotropy > 0f ? AnisotropicRoughness(roughness, anisotropy) : roughness, reflectance, nv, multipleScattering);
         if (sheenColor != Vector3.Zero)
         {
             var kept = SheenScaling(sheenColor, sheenRoughness, nv);

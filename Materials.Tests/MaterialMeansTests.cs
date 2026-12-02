@@ -115,6 +115,21 @@ public class MaterialMeansTests
     }
 
     [Fact]
+    public void The_Anisotropy_Strength_Is_Averaged_As_Its_Channel_Times_Its_Factor()
+    {
+        // The strength in blue at 128 of 255 under a factor of 0.5, its direction in red and
+        // green, which no mean is taken of since directions of opposite ways average to none.
+        var picture = Picture(2, 2, (x, y) => [255, 128, 128, 255]);
+        var material = new MaterialDescription
+        {
+            AnisotropyStrength = 0.5f,
+            Pictures = [new MaterialPicture("b.ktx2", new PictureLayout(PictureRole.AnisotropyX, PictureRole.AnisotropyY, PictureRole.AnisotropyStrength, null))],
+        };
+        var means = MaterialMeans.Of(material, new Files(new() { ["b.ktx2"] = picture }));
+        Assert.Equal(0.5f * 128 / 255f, means.AnisotropyStrength, 1e-4f);
+    }
+
+    [Fact]
     public void A_Picture_Neither_The_Module_Nor_The_Engine_Reads_Is_Refused_With_Its_Path()
     {
         var material = new MaterialDescription { Pictures = [new MaterialPicture("a.webp", PictureLayout.Color)] };
