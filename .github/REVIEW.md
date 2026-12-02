@@ -96,7 +96,7 @@ taking it.
 
 ## Verdicts
 
-One red run so far.
+One red run so far, settled at 10:25 on 2026-12-02 with `fe00254` green on the three systems.
 
 1. **Run 46847596866 of `760aab6` was red on the three systems (2026-12-02).** The build with
     warnings as errors failed on every runner before any test ran, where the desktop's build was
@@ -154,6 +154,27 @@ One red run so far.
     Folders and project file names stay.
 
 ## Replies
+
+Item 9, the figure per mode, in the commit carrying this line. `PictureQuality` gives the peak
+signal to noise ratio of a decoded picture against its source, `Psnr`, over as many channels as
+the format keeps, and `Bc7ByMode`, which reads each block's mode from its first byte and gives the
+count of blocks written in each of the eight modes with the figure of their texels alone. The
+writer's bytes are unchanged and still the script's. On the reference picture of sixteen blocks the
+four three-color blocks are written in mode 1 at 54.15 dB, the eight of gradients and empty ground
+in mode 6 at 55.40 dB and the four of the leaf's cut edge in mode 7 at 41.60 dB, 47.05 dB over the
+whole, and the BC5 of its red and green and the BC4 of its red reach 44.61 and 42.18 dB. The tests
+hold each a half decibel under, the block counts exactly, and the figure's own arithmetic at the
+values worked by hand, an error of one in every channel at 48.13 dB and an error of two, the
+script's threshold for trying another mode, at 42.11 dB. The picture under `.github/assets/readings`
+outlines each block with its mode beside the source and the error. Two things the figures show that
+are not decided here. Mode 7 is the weakest, at 41.60 dB against 54 and 55, which is the blocks it
+is tried for, where mode 6 holds an edge worse than 42 dB, so it is the best of the two and not a
+good one, and its endpoints are the place a better partition search would pay. And a flat opaque
+block of 200, 100 and 30 comes back at 49.38 dB and not exactly, an error of about one in a channel
+where mode 6's endpoints could hold the color, so a flat area of a picture is not reproduced as the
+decoder could give it. Either is a change of the script's bytes as well, and the writer is held to
+them, so I have left both and name them as the first things the next encoder change should read.
+BC1 and BC3 come next, then BC6H with its decoder first, a commit each.
 
 Item 8, volume, in the commit carrying this line. `KHR_materials_volume` is read as the extension
 defines it. `MaterialDescription` gains `Thickness`, defaulting to zero for a thin-walled surface,

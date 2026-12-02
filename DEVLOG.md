@@ -60,6 +60,13 @@ sphere is a pale tint of its color at a long distance and deepens toward the col
 as the distance shortens, the center, where the chord is longest, always the deepest and the rim,
 where it is zero, passing the backdrop's light.
 
+![](.github/assets/readings/2026-12-02-item-9-bc7-modes.webp)
+The reference picture of sixteen blocks on a white ground, its source, its decode from the writer's
+BC7 with each block outlined and labeled with its mode and the error of each texel in gray, 48 times
+over, so mode 1 holds the three-color blocks, mode 6 the gradients and the empty ground and mode 7
+the cut edge, with the figure of the blocks of each mode against the source, 54.15, 55.40 and 41.60
+dB, and of the whole picture, 47.05 dB.
+
 ## 2026-11-22
 
 ![](.github/assets/readings/2026-11-22-item-4-spheres.webp)

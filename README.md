@@ -32,7 +32,12 @@ binds it by reading the values it gives into its own textures and materials.
 | `ColorSpace` | Whether a picture's red, green and blue are sRGB or linear, its alpha linear in either |
 | `Ktx2` | A KTX2 file's format, color space, size and levels, read from its bytes, the levels kept as they are |
 | `Ktx2Writer` | A picture of any size written as a KTX2 file of BC7 blocks in modes 6, 1 and 7, of BC5 of its red and green or of BC4 of its red, with all its levels, an sRGB color's averaged in linear light, a normal's renormalized and a surface's roughness widened by the slope variance they lose, the bytes `scripts/textures.py --encode` writes for the same picture, so a texture is made at run time without the script |
+| `PictureQuality` | The peak signal to noise ratio of a decoded picture against its source, whole or for the blocks of a BC7 picture written in each of its eight modes, the figure the encoder is read by |
 | `Texels` and `PictureFormat` | RGBA8, BC1, BC4, BC5 and BC7 in its eight modes, decoded to four bytes a texel as a GPU samples them |
+
+The writer's BC7 reaches 54 dB in mode 1's blocks, 55 dB in mode 6's and 42 dB in mode 7's on the
+reference picture of sixteen blocks, 47 dB over all of it, and its BC5 and BC4 reach 44 and 42 dB
+in the channels they keep, each held above its figure by `PictureQualityTests`.
 
 The decoders give what Pillow's give for 412 blocks, every partition of BC7's and pictures whose
 sides are not multiples of four among them (`dotnet test Materials.Tests`, against the reference
