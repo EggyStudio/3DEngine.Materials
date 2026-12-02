@@ -17,6 +17,18 @@ namespace Materials;
 /// The levels are kept as they are with no supercompression.
 /// </para>
 /// <para>
+/// A box on the stored bytes is the mean of what the bytes mean only for a linear number, so the
+/// levels are made of what the texels mean. An sRGB color is averaged in linear light, each level's
+/// bytes the sRGB number nearest the mean light of the level above's. A normal map in BC5 is
+/// averaged as its unit vectors, summed in doubles from the top level down and made a unit again at
+/// each, whose z is rebuilt as the GPU rebuilds it. A surface written by
+/// <see cref="EncodeSurface"/> has its roughness widened at each level by the slope variance the
+/// normals lose under it, in alpha squared, so a level seen from far keeps the sheen of the bumps
+/// that its texels are too coarse to show. Each of those sums is a double's added in the script's
+/// order, with no fused multiply, and a power is taken only through tables held to a multiple of
+/// 2^-24, so the bytes are the script's.
+/// </para>
+/// <para>
 /// A block whose colors leave one line is written in mode 1's or mode 7's two subsets where the
 /// script would write it so, and every floating sum is Python's, compensated, so two partitions as
 /// near as each other rank as they do there. A side that halves unevenly is resampled by Pillow's
@@ -62,9 +74,56 @@ public static class Ktx2Writer
         if (rgba.Length != 4L * width * height)
             throw new ArgumentException($"A picture of {width} by {height} holds {4L * width * height} bytes, and {rgba.Length} were given.", nameof(rgba));
 
+        var levels = Chain(rgba, width, height);
+        if (format == PictureFormat.Bc5) MipLevels.Normals(levels);
+        else if (format == PictureFormat.Bc7 && colorSpace == ColorSpace.Srgb) Lit(levels);
+        return File(levels, width, height, format, colorSpace);
+    }
+
+    /// <summary>
+    /// A surface as a KTX2 file of BC7, linear, with all its levels, its roughness in green at each
+    /// level widened by the slope variance the normal map's levels lose, as scripts/textures.py
+    /// writes a surface beside the normal map of the same size.
+    /// </summary>
+    /// <param name="surface">The texels, four bytes each, rows from the top, the roughness in
+    /// green.</param>
+    /// <param name="normal">The normal map's texels, four bytes each, X and Y in red and green, of
+    /// the surface's size.</param>
+    /// <param name="width">The width in texels, one or more.</param>
+    /// <param name="height">The height in texels, one or more.</param>
+    /// <exception cref="ArgumentException">A side is below one, or the texels are not its
+    /// size.</exception>
+    public static byte[] EncodeSurface(byte[] surface, byte[] normal, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        ArgumentNullException.ThrowIfNull(normal);
+        if (width < 1 || height < 1)
+            throw new ArgumentException($"A picture of {width} by {height} has no texels to encode.");
+        if (surface.Length != 4L * width * height || normal.Length != surface.Length)
+            throw new ArgumentException($"A picture of {width} by {height} holds {4L * width * height} bytes, and {surface.Length} and {normal.Length} were given.");
+        var levels = Chain(surface, width, height);
+        MipLevels.Carried(levels, MipLevels.Normals(Chain(normal, width, height)));
+        return File(levels, width, height, PictureFormat.Bc7, ColorSpace.Linear);
+    }
+
+    // A picture and each level under it down to a texel, each the box of the one above.
+    private static List<(byte[] Rgba, int Width, int Height)> Chain(byte[] rgba, int width, int height)
+    {
         var levels = new List<(byte[] Rgba, int Width, int Height)> { (rgba, width, height) };
         while (levels[^1].Width > 1 || levels[^1].Height > 1)
             levels.Add(Halved(levels[^1].Rgba, levels[^1].Width, levels[^1].Height));
+        return levels;
+    }
+
+    // The color of each level under the top averaged in linear light from the level above's bytes.
+    private static void Lit(List<(byte[] Rgba, int Width, int Height)> levels)
+    {
+        for (int index = 1; index < levels.Count; index++)
+            MipLevels.HalvedLight(levels[index - 1].Rgba, levels[index - 1].Width, levels[index - 1].Height, levels[index].Rgba, levels[index].Width, levels[index].Height);
+    }
+
+    private static byte[] File(List<(byte[] Rgba, int Width, int Height)> levels, int width, int height, PictureFormat format, ColorSpace colorSpace)
+    {
         var blocks = levels.Select(level => Blocks(level.Rgba, level.Width, level.Height, format)).ToList();
         uint vkFormat = format switch
         {

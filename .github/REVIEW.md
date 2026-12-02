@@ -145,6 +145,34 @@ None yet.
 
 ## Replies
 
+The chains' means, in the commit carrying this line, item 7. Each level averages what its
+texels mean. An sRGB picture's RGB is averaged in linear light, through a table of the byte's light
+to 2^-24 and a table of the thresholds between bytes found by bisection, so no `pow` is called and
+the script and the writer give the same bytes; its alpha is averaged as stored. A linear picture is
+still the mean of its bytes. A normal map's levels sum the unit vectors from the top level down in
+doubles, keep the mean length `r`, renormalize and rebuild Z as BC5 and the GPU do, with a flat
+normal where `r` is at most 1e-12. The length is carried into roughness by the von Mises-Fisher
+relation, `kappa = r (3 - r^2) / (1 - r^2)` and `alpha'^2 = alpha^2 + 2 / kappa`, with the 2 the
+Beckmann `alpha^2 = 2 sigma^2` fit read earlier, so a surface map whose normal map is given is
+widened in its green channel level by level, `Ktx2Writer.EncodeSurface` in the library and
+`--normal` in `scripts/textures.py`. `Encode` takes the new means for BC5 and for BC7 sRGB without
+a change of signature. The writer reproduces the script's bytes on every reference, which were
+regenerated (`gradient-albedo`, `modes-albedo`, `odd-albedo`, `modes-bc5` and the sample's three),
+with `bumps-bc5` and `bumps-surface` from a 12 by 10 bump map added. Read against a supersampled
+sphere at distance, 16 by 16 a pixel, lit by one light, with the sphere's texels about 3.7 a pixel
+at its middle and the levels read two down, the rms to the supersampled picture in linear light is
+for a navy and cream checker with flat normals 0.0957 before and 0.0086 after, for a red with
+bumps at a roughness of 0.35 0.0310 before and 0.0241 after, and for the checker with the bumps
+0.0901 before and 0.0314 after. The old chain turned the checker blue-gray and darker since it
+averaged the encoded bytes, which is the largest of the three. The widening was read in a test
+against the lobe of the bumps seen together, a tilt of 0.3 at a roughness of 128, where the
+widened level's lobe misses by under 0.8 of the plain one's. The widening is the model's, which
+treats the bumps under a level as one von Mises-Fisher spread, so a bump pattern that is not
+isotropic is widened alike in both directions; that is left. The bumps-only sphere keeps an rms of
+0.0241, the shading of the bumps themselves not being something a level can hold. The
+sheet is `2026-12-02-item-7-spheres.webp`. The strict build is clean with 188 tests passing
+(`dotnet test Materials.Tests`).
+
 The response's energy in the commit carrying this line, item 6. A white furnace read per lobe, by
 quadrature over the hemisphere against the importance sampled integral. Lambert keeps exactly what
 it is given. The specular lobe at a Fresnel of one keeps 0.999 at a roughness of 0.2, 0.991 at 0.3,

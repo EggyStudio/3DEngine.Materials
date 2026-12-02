@@ -110,6 +110,104 @@ public class Ktx2WriterTests
         Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "odd-albedo.ktx2")), Ktx2Writer.Encode(rgba, 12, 10, ColorSpace.Srgb));
     }
 
+    [Fact]
+    public void The_Writer_Writes_The_Scripts_Bytes_For_Bumps_Of_Twelve_By_Ten()
+    {
+        // A normal map of sine bumps whose normals part under each level, and a surface whose
+        // roughness is widened by what they part to, on sides that halve unevenly.
+        var normal = File.ReadAllBytes(Path.Combine(Reference, "source", "bumps-normal.rgba"));
+        var surface = File.ReadAllBytes(Path.Combine(Reference, "source", "bumps-surface.rgba"));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "bumps-bc5.ktx2")), Ktx2Writer.Encode(normal, 12, 10, PictureFormat.Bc5, ColorSpace.Linear));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "bumps-surface.ktx2")), Ktx2Writer.EncodeSurface(surface, normal, 12, 10));
+    }
+
+    [NeedsPillowFact]
+    public void The_Script_Writes_The_Bumps_Its_References_Hold()
+    {
+        var folder = Directory.CreateTempSubdirectory("materials-bumps-");
+        try
+        {
+            var normal = Path.Combine(Reference, "source", "bumps-normal.rgba");
+            var surface = Path.Combine(folder.FullName, "surface.ktx2");
+            Programs.Script("textures.py", "--encode", Path.Combine(Reference, "source", "bumps-surface.rgba"), "12", "10", surface, "--linear", "--normal", normal);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "bumps-surface.ktx2")), File.ReadAllBytes(surface));
+            var bc5 = Path.Combine(folder.FullName, "normal.ktx2");
+            Programs.Script("textures.py", "--encode", normal, "12", "10", bc5, "--format", "bc5");
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Reference, "bumps-bc5.ktx2")), File.ReadAllBytes(bc5));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void An_Srgb_Level_Is_The_Mean_Of_Its_Texels_In_Linear_Light()
+    {
+        // Black beside white is half the light, 188 in sRGB's bytes, where a mean of the bytes
+        // would say 128 and the level would show darker than the two seen together.
+        byte[] picture = [0, 0, 0, 255, 255, 255, 255, 255];
+        var read = Ktx2.Read(Ktx2Writer.Encode(picture, 2, 1, ColorSpace.Srgb));
+        var level = read.Decode(1);
+        for (int c = 0; c < 3; c++) Assert.InRange(level[c], 186, 190);
+    }
+
+    [Fact]
+    public void A_Linear_Level_Is_The_Mean_Of_Its_Bytes()
+    {
+        byte[] picture = [0, 0, 0, 255, 255, 255, 255, 255];
+        var level = Ktx2.Read(Ktx2Writer.Encode(picture, 2, 1, ColorSpace.Linear)).Decode(1);
+        for (int c = 0; c < 3; c++) Assert.InRange(level[c], 126, 130);
+    }
+
+    // A normal of a tilt in X as a map holds it, X and Y in red and green, the rest as it is.
+    private static byte[] Tilted(params double[] tilts) =>
+        [.. tilts.SelectMany(tilt => new byte[] { (byte)Math.Round((tilt + 1.0) * 127.5), 128, 255, 255 })];
+
+    [Fact]
+    public void A_Normal_Maps_Level_Is_The_Mean_Of_Its_Normals_Made_A_Unit_Again()
+    {
+        // 0.8 across and 0.6 up beside one straight up: their sum is 0.8 across and 1.6 up, a
+        // length of 0.8944, so the level's normal leans 0.8944 across by 0.4472, where a mean of
+        // the bytes would have it lean 0.4 and be short.
+        var level = Ktx2.Read(Ktx2Writer.Encode(Tilted(0.8, 0.0), 2, 1, PictureFormat.Bc5, ColorSpace.Linear)).Decode(1);
+        Assert.InRange(level[0], 183, 187);
+    }
+
+    [Fact]
+    public void Roughness_Is_Widened_By_The_Slope_Variance_Under_A_Level_And_Is_Closer_To_The_Bumps_Seen_Together()
+    {
+        // Two normals tilted 0.3 either way, one roughness. Their level's normal points straight
+        // out with a length of 0.954, which is a spread the level's one lobe has to hold.
+        const double tilt = 0.3;
+        var surface = new byte[] { 255, 128, 0, 255, 255, 128, 0, 255 };
+        var read = Ktx2.Read(Ktx2Writer.EncodeSurface(surface, Tilted(tilt, -tilt), 2, 1));
+        Assert.InRange(read.Decode(0)[1], 126, 130);
+        var widened = read.Decode(1)[1];
+        Assert.InRange(widened, 157, 163);
+
+        // Seen at the level against the two texels' mean lobe, in the half way's angle to the
+        // level's normal, the widened lobe misses it by less, in the log of its height, than the
+        // lobe of the roughness the box leaves.
+        double Alpha(int rough) => SurfaceResponse.Alpha(rough / 255f);
+        double Lobe(double degrees, double alpha) => SurfaceResponse.Distribution((float)Math.Cos(degrees * Math.PI / 180.0), (float)alpha);
+        double tilted = Math.Asin(tilt) * 180.0 / Math.PI;
+        double Miss(double alpha)
+        {
+            double total = 0.0;
+            int count = 0;
+            for (int degrees = -60; degrees <= 60; degrees += 2, count++)
+            {
+                double truth = (Lobe(degrees - tilted, Alpha(128)) + Lobe(degrees + tilted, Alpha(128))) / 2.0;
+                total += Math.Abs(Math.Log(Lobe(degrees, alpha)) - Math.Log(truth));
+            }
+
+            return total / count;
+        }
+
+        Assert.True(Miss(Alpha(widened)) < Miss(Alpha(128)) * 0.8);
+    }
+
     [Theory]
     [InlineData(0, 16)]
     [InlineData(16, -4)]

@@ -46,7 +46,12 @@ hundredths are black and white, and softened by a texel, as a steep step in a de
 jagged edge.
 
 Each level is made from the one above by a box filter, and the color under a cut-out leaf's
-transparent texels is the color of the leaf nearest, so no dark rim shows as it shrinks. A leaf
+transparent texels is the color of the leaf nearest, so no dark rim shows as it shrinks. The box
+averages what the texels mean rather than the bytes that store them: the albedo's red, green and
+blue in linear light, since the bytes are sRGB's and their mean is darker than the light of the
+texels, the normal's vectors summed and made a unit again, since a mean of unit vectors is shorter
+than one wherever the slopes differ, and the surface's roughness widened by the slope variance that
+shortening holds, which the level's one normal no longer carries (see carried()). A leaf
 atlas's color and its surface's four channels are each level's means weighted by how much of each
 texel the leaves cover, and the surface's texels outside the leaves take the nearest leaf's as the
 color's do, since averaged with the transparent texels round it a leaf two texels across took their
@@ -74,6 +79,7 @@ boxes and a repeat's meters back into the manifest. The same sources and recipe 
 """
 
 import argparse
+import bisect
 import json
 import math
 import os
@@ -158,6 +164,7 @@ def main():
     parser.add_argument("--repeat", nargs=3, metavar=("FILE", "DX", "DY"), help="print the shift near DX, DY at which the scan in FILE best matches itself")
     parser.add_argument("--encode", nargs=4, metavar=("RGBA", "WIDTH", "HEIGHT", "OUT"), help="write a raw picture, four bytes a texel, as a KTX2 file of BC7 with its levels, neither bled nor cut")
     parser.add_argument("--linear", action="store_true", help="name the --encode file's color space linear rather than sRGB")
+    parser.add_argument("--normal", metavar="RGBA", help="a normal map of the --encode picture's size, raw as it is, whose levels' slope variance widens the --linear picture's roughness in green, as a surface's does")
     parser.add_argument("--format", choices=("bc7", "bc5", "bc4"), default="bc7", help="the --encode file's format, BC7, BC5 of red and green, or BC4 of red")
     arguments = parser.parse_args()
 
@@ -174,10 +181,14 @@ def main():
             levels = mip_chain(image.getchannel("R"), bled=False)
             data = ktx2(BC4_UNORM, levels, [bc4(level) for level in levels])
         elif arguments.format == "bc5":
-            levels = mip_chain(image, bled=False)
+            levels, _ = normal_levels(image)
             data = ktx2(BC5_UNORM, levels, [bc5(level) for level in levels])
         else:
-            levels = mip_chain(image, bled=False)
+            levels = mip_chain(image, bled=False, srgb=not arguments.linear)
+            if arguments.normal:
+                with open(arguments.normal, "rb") as file:
+                    _, lengths = normal_levels(Image.frombytes("RGBA", (int(width), int(height)), file.read()))
+                levels = carried(levels, lengths)
             data = ktx2(BC7_UNORM if arguments.linear else BC7_SRGB, levels, [bc7(level) for level in levels])
         with open(out, "wb") as file:
             file.write(data)
@@ -755,12 +766,18 @@ def write_entry(maps, folder, kind, boxes=None):
     os.makedirs(folder, exist_ok=True)
     report = {}
     cut = kind in ("leaves", "grass")
+    normals = normal_levels(maps["normal"]) if "normal" in maps else None
     for name, image in maps.items():
         cover = maps["albedo"].getchannel("A").resize(image.size, Image.Resampling.BOX) if cut and name in ("albedo", "surface") else None
         # A surface's alpha is its translucency, an opacity only where the leaves' cover stands in
         # for it, so a surface not cut out is not bled, which would give its texels that let
         # nothing through the occlusion, roughness and metallic of those that do.
-        levels = mip_chain(image, boxes if name == "albedo" and cut else None, cover, cut and name == "surface", name != "surface" or cut)
+        if name == "normal":
+            levels = normals[0]
+        else:
+            levels = mip_chain(image, boxes if name == "albedo" and cut else None, cover, cut and name == "surface", name != "surface" or cut, name == "albedo")
+            if name == "surface" and normals is not None and normals[0][0].size == image.size:
+                levels = carried(levels, normals[1])
         format, blocks, error = encode(name, levels)
         data = ktx2(format, levels, blocks)
         path = os.path.join(folder, f"{name}.ktx2")
@@ -771,10 +788,161 @@ def write_entry(maps, folder, kind, boxes=None):
     return report
 
 
-def mip_chain(image, boxes=None, cover=None, whole=False, bled=True):
+# The sRGB curve's byte as light and the light at which a byte is nearest in the curve's own
+# numbers, each held to a multiple of 2**-24 so Python's pow and another's land on the same
+# numbers, and a level's byte is found from a mean by bisecting the thresholds.
+def srgb_light(value):
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+LIGHT = [round(srgb_light(byte / 255) * 16777216) / 16777216 for byte in range(256)]
+LIGHT_STEPS = [round(srgb_light((byte + 0.5) / 255) * 16777216) / 16777216 for byte in range(255)]
+
+# The widening of a roughness by a normal's slope variance, in squares of alpha, twice the
+# variance a von Mises-Fisher spread of the normals leaves, as Beckmann's alpha squared is twice
+# the variance of its slopes.
+SLOPE_WIDENING = 2.0
+
+
+def box_shares(inside, outside):
+    """
+    For each of the outside texels of a side shrunk from inside, the first texel it reads and the
+    share of each one, as Pillow's box resampling reads them, so a side that halves unevenly,
+    five to two, takes the texels Pillow's levels do.
+    """
+    scale = inside / outside
+    filterscale = max(scale, 1.0)
+    support = 0.5 * filterscale
+    inverse = 1.0 / filterscale
+    result = []
+    for x in range(outside):
+        center = (x + 0.5) * scale
+        first = max(0, int(center - support + 0.5))
+        last = min(inside, int(center + support + 0.5))
+        raw = []
+        total = 0.0
+        for k in range(last - first):
+            at = (k + first - center + 0.5) * inverse
+            raw.append(1.0 if -0.5 < at <= 0.5 else 0.0)
+            total += raw[-1]
+        result.append((first, [value / total if total != 0.0 else value for value in raw]))
+    return result
+
+
+def halved_numbers(values, width, height, size):
+    """
+    A picture's numbers, a row after a row, shrunk to size by the box, across and then down, in
+    doubles with no rounding between, the one sum Ktx2Writer.cs sums in the same order.
+    """
+    across_size, down_size = size
+    across = values
+    if across_size != width:
+        across = []
+        if width == 2 * across_size:
+            # Two texels to one at a half each, the same sum the general case makes.
+            for y in range(height):
+                row = values[y * width:(y + 1) * width]
+                across += [a * 0.5 + b * 0.5 for a, b in zip(row[0::2], row[1::2])]
+        else:
+            shares = box_shares(width, across_size)
+            for y in range(height):
+                row = values[y * width:(y + 1) * width]
+                for first, weights in shares:
+                    total = 0.0
+                    for k, weight in enumerate(weights):
+                        total += row[first + k] * weight
+                    across.append(total)
+    if down_size == height:
+        return across
+    down = []
+    if height == 2 * down_size:
+        for y in range(down_size):
+            top = across[2 * y * across_size:(2 * y + 1) * across_size]
+            bottom = across[(2 * y + 1) * across_size:(2 * y + 2) * across_size]
+            down += [a * 0.5 + b * 0.5 for a, b in zip(top, bottom)]
+    else:
+        for first, weights in box_shares(height, down_size):
+            for x in range(across_size):
+                total = 0.0
+                for k, weight in enumerate(weights):
+                    total += across[(first + k) * across_size + x] * weight
+                down.append(total)
+    return down
+
+
+def halved_srgb(above, size):
+    """The red, green and blue of a level from the level above, each averaged in linear light."""
+    width, height = above.size
+    bands = []
+    for band in above.convert("RGB").split():
+        mean = halved_numbers([LIGHT[byte] for byte in band.tobytes()], width, height, size)
+        bands.append(Image.frombytes("L", size, bytes(bisect.bisect_right(LIGHT_STEPS, light) for light in mean)))
+    return Image.merge("RGB", bands)
+
+
+def normal_levels(image):
+    """
+    A normal map's levels, each texel the mean of the unit normals under it made a unit again, with
+    each texel's mean length before that, a one where the normals under it agree and less as they
+    part, which carried() turns into the roughness the level's one normal no longer holds. The
+    map holds X and Y in red and green as BC5 does, its Z what makes a unit length, as the GPU
+    rebuilds it, and the top level is kept as it is.
+    """
+    levels = mip_chain(image, bled=False)
+    width, height = image.size
+    xs, ys = ([byte / 127.5 - 1.0 for byte in image.getchannel(band).tobytes()] for band in (0, 1))
+    zs = [math.sqrt(max(0.0, 1.0 - x * x - y * y)) for x, y in zip(xs, ys)]
+    units = [math.sqrt(x * x + y * y + z * z) for x, y, z in zip(xs, ys, zs)]
+    xs, ys, zs = ([value / unit for value, unit in zip(values, units)] for values in (xs, ys, zs))
+
+    lengths = [None]
+    made = [levels[0]]
+    for level in levels[1:]:
+        xs, ys, zs = (halved_numbers(values, width, height, level.size) for values in (xs, ys, zs))
+        width, height = level.size
+        length = [math.sqrt(x * x + y * y + z * z) for x, y, z in zip(xs, ys, zs)]
+        bands = []
+        for values in (xs, ys, zs):
+            unit = [value / mean if mean > 1e-12 else 0.0 for value, mean in zip(values, length)]
+            bands.append(unit)
+        # A mean of no length, normals that cancel, stands up as the flat normal.
+        bands[2] = [1.0 if mean <= 1e-12 else value for value, mean in zip(bands[2], length)]
+        packed = [Image.frombytes("L", level.size, bytes(max(0, min(255, round((value + 1.0) * 127.5))) for value in unit)) for unit in bands]
+        made.append(Image.merge(image.mode, packed + ([level.getchannel("A")] if image.mode == "RGBA" else [])))
+        lengths.append(length)
+    return made, lengths
+
+
+def carried(levels, lengths):
+    """
+    A surface's levels with each texel's roughness widened by the slope variance the normals under
+    it hold, 1 / kappa of the von Mises-Fisher spread whose mean length is the normal map's there,
+    in alpha squared where alpha is the roughness squared, so a level seen from far keeps the
+    sheen of the bumps it no longer shows. The top level is kept.
+    """
+    made = [levels[0]]
+    for level, length in zip(levels[1:], lengths[1:]):
+        rough = []
+        for byte, mean in zip(level.getchannel("G").tobytes(), length):
+            if mean >= 1.0 or mean <= 0.0:
+                rough.append(byte)
+                continue
+            kappa = mean * (3.0 - mean * mean) / (1.0 - mean * mean)
+            r = byte / 255.0
+            alpha_squared = r * r * r * r + SLOPE_WIDENING / kappa
+            rough.append(min(255, round(math.sqrt(math.sqrt(alpha_squared)) * 255.0)))
+        bands = list(level.split())
+        bands[1] = Image.frombytes("L", level.size, bytes(rough))
+        made.append(Image.merge(level.mode, bands))
+    return made
+
+
+def mip_chain(image, boxes=None, cover=None, whole=False, bled=True, srgb=False):
     """
     The image and each level under it, half the size of the one above, down to a texel, a leaf
-    atlas's opacity scaled at each level to keep the share of its leaves' boxes past one half.
+    atlas's opacity scaled at each level to keep the share of its leaves' boxes past one half. Where
+    srgb says so the red, green and blue are an sRGB color and each level's are the light of the
+    texels under it, averaged in linear light (halved_srgb()), the alpha a box of its bytes.
     Where cover gives how much of each texel the leaves cover, a leaf atlas's opacity at the image's
     size, the color, or every channel where whole says so, as the surface's, is each level's mean
     weighted by it (covered()), and the texels it leaves bare are bled from it. An image whose alpha
@@ -790,8 +958,11 @@ def mip_chain(image, boxes=None, cover=None, whole=False, bled=True):
         above = levels[-1]
         size = (max(above.width // 2, 1), max(above.height // 2, 1))
         level = resized(above, size, Image.Resampling.BOX)
+        if srgb:
+            light = halved_srgb(above, size)
+            level = Image.merge(level.mode, [*light.split(), *(level.getchannel(index) for index in range(3, len(level.getbands())))])
         if cover is not None:
-            level = covered(above, cover, size, level, 4 if whole else 3)
+            level = covered(above, cover, size, level, 4 if whole else 3, srgb)
             cover = cover.resize(size, Image.Resampling.BOX)
         if share is not None:
             alpha = level.getchannel("A")
@@ -801,12 +972,13 @@ def mip_chain(image, boxes=None, cover=None, whole=False, bled=True):
     return levels
 
 
-def covered(above, cover, size, plain, bands):
+def covered(above, cover, size, plain, bands, srgb=False):
     """
     A level of size from the level above, its first bands the means of the above's weighted by
     cover, how much of each of its texels the leaves cover, and the plain box's where they cover
     none, its other bands the plain box's, so a leaf a texel or two across keeps its own color and
-    surface rather than taking the transparent texels' round it.
+    surface rather than taking the transparent texels' round it. Where srgb says so the first three
+    bands are a color and are weighted in linear light.
     """
     weight = cover.convert("F")
     total = weight.resize(size, Image.Resampling.BOX)
@@ -814,6 +986,15 @@ def covered(above, cover, size, plain, bands):
     for index, band in enumerate(above.split()):
         if index >= bands:
             result.append(plain.getchannel(index))
+            continue
+        if srgb and index < 3:
+            light = Image.new("F", above.size)
+            light.putdata([LIGHT[byte] for byte in band.tobytes()])
+            near = Image.new("F", size)
+            near.putdata([LIGHT[byte] for byte in plain.getchannel(index).tobytes()])
+            summed = ImageMath.lambda_eval(lambda image: image["b"] * image["w"], b=light, w=weight).resize(size, Image.Resampling.BOX)
+            mean = ImageMath.lambda_eval(lambda image: (image["s"] + image["p"] * 0.001) / (image["t"] + 0.001), s=summed, p=near, t=total)
+            result.append(Image.frombytes("L", size, bytes(bisect.bisect_right(LIGHT_STEPS, value) for value in mean.getdata())))
             continue
         summed = ImageMath.lambda_eval(lambda image: image["b"] * image["w"], b=band.convert("F"), w=weight).resize(size, Image.Resampling.BOX)
         mean = ImageMath.lambda_eval(lambda image: (image["s"] + image["p"] * 0.001) / (image["t"] + 0.001) + 0.5, s=summed, p=plain.getchannel(index).convert("F"), t=total)
