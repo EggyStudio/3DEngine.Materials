@@ -176,6 +176,57 @@ public static class SurfaceResponse
     }
 
     /// <summary>
+    /// The share of the light a white specular lobe, its Fresnel held at one, sends back to the
+    /// eye, the part of the light it is given that the lobe keeps.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The lobe is a single bounce, so the light a microfacet masks or shadows is lost, and what
+    /// is lost is the lobe's furnace loss, one less this. Head on it is under 1% to a roughness
+    /// of 0.3, 3% at 0.4, 8% at 0.5, 37% at 0.75 and 69% at one, and it differs with the angle,
+    /// 14% at 0.5 and a cosine of a half. It is read from the table
+    /// <see cref="SplitSumIntegrated"/> fills at 1024 points, since Karis's fit,
+    /// <see cref="SplitSum"/>, has a scale and a bias that sum to the same share at every angle
+    /// and so is no measure of it. The table is 33 by 33, held at a roughness of 0.045 and over
+    /// and an angle of 0.005 and over, and read by bilinear interpolation.
+    /// </para>
+    /// </remarks>
+    /// <param name="roughness">The perceptual roughness.</param>
+    /// <param name="nv">The cosine between the normal and the way to the eye.</param>
+    public static float DirectionalAlbedo(float roughness, float nv)
+    {
+        var (scale, bias) = Tabulated(roughness, nv);
+        return scale + bias;
+    }
+
+    /// <summary>
+    /// The factor that gives back the light a single bounce lobe loses to masking, by the
+    /// multiple scattering Turquin gives, which a reflectance of one returns in full and a darker
+    /// one in part.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is one plus the reflectance times what the lobe loses over what it keeps,
+    /// <c>1 + f0 (1 / E - 1)</c> with E the <see cref="DirectionalAlbedo"/>, as Filament's material
+    /// model applies it, a form that holds the albedo of a white surface at one and puts back less
+    /// the darker the surface is, since a dark surface absorbs most of the light that reaches it a
+    /// second time. Multiplied into the specular, the albedo of a reflectance of one is
+    /// <see cref="DirectionalAlbedo"/> over itself, and of a lower one rises with the reflectance
+    /// and stays at one or below, to the table's accuracy of a percent.
+    /// </para>
+    /// <para>
+    /// It was not read against a random walk through the microfacets, as Heitz's multiple
+    /// scattering gives it, only against the loss the lobe has, so the light it gives back is the
+    /// right amount by the furnace and not the right shape by the angle.
+    /// </para>
+    /// </remarks>
+    /// <param name="f0">The reflectance at normal incidence of each channel.</param>
+    /// <param name="roughness">The perceptual roughness.</param>
+    /// <param name="nv">The cosine between the normal and the way to the eye.</param>
+    public static Vector3 EnergyCompensation(Vector3 f0, float roughness, float nv) =>
+        Vector3.One + f0 * (1f / MathF.Max(DirectionalAlbedo(roughness, nv), 1e-4f) - 1f);
+
+    /// <summary>
     /// The weights a probe's ray gives a surface it meets in a form, the diffuse color that takes
     /// the light from all around and the glossy share that takes the light along the mirror way.
     /// </summary>
@@ -191,17 +242,62 @@ public static class SurfaceResponse
     /// <param name="reflectance">Its dielectric's reflectance, which <see cref="HitForm.Lobe"/>
     /// sets aside.</param>
     /// <param name="nv">The cosine between its normal and the way back along the ray.</param>
-    public static (Vector3 Diffuse, Vector3 Glossy) HitShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv)
+    /// <param name="multipleScattering">Whether the glossy share is multiplied by
+    /// <see cref="EnergyCompensation"/> and read from the integrated split sum, so that a white
+    /// surface keeps all of the light. It is on unless given as off, which reads the weights as a
+    /// single bounce, from Karis's fit with no compensation, so they can be set against it.</param>
+    public static (Vector3 Diffuse, Vector3 Glossy) HitShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true)
     {
-        var (scale, bias) = SplitSum(roughness, nv);
+        var (scale, bias) = multipleScattering ? Tabulated(roughness, nv) : SplitSum(roughness, nv);
         if (form == HitForm.Lobe)
         {
-            var share = Vector3.Clamp(F0(paint, metallic, Reflectance.Dielectric) * scale + new Vector3(bias), Vector3.Zero, Vector3.One);
+            var f0 = F0(paint, metallic, Reflectance.Dielectric);
+            var lobe = f0 * scale + new Vector3(bias);
+            if (multipleScattering) lobe *= EnergyCompensation(f0, roughness, nv);
+            var share = Vector3.Clamp(lobe, Vector3.Zero, Vector3.One);
             return (paint * (1 - metallic) * (Vector3.One - share), share);
         }
 
-        var glossy = F0(paint, metallic, reflectance) * scale + new Vector3(bias);
+        var f0Material = F0(paint, metallic, reflectance);
+        var glossy = f0Material * scale + new Vector3(bias);
+        if (multipleScattering) glossy *= EnergyCompensation(f0Material, roughness, nv);
         return (paint * (1 - metallic) * Vector3.Clamp(Vector3.One - glossy, Vector3.Zero, Vector3.One), glossy);
+    }
+
+    private const int TableSize = 33;
+    private const float LeastTabulatedNv = 0.005f;
+
+    // The integrated split sum on a 33 by 33 grid of roughness and angle, built on first use and
+    // the same every time, since the points it draws are fixed.
+    private static readonly Lazy<(float Scale, float Bias)[,]> Table = new(() =>
+    {
+        var table = new (float, float)[TableSize, TableSize];
+        for (var i = 0; i < TableSize; i++)
+        for (var j = 0; j < TableSize; j++)
+            table[i, j] = SplitSumIntegrated(
+                MathF.Max(i / (float)(TableSize - 1), LeastRoughnessFullPrecision),
+                MathF.Max(j / (float)(TableSize - 1), LeastTabulatedNv));
+        return table;
+    });
+
+    // The integrated split sum read from the table by bilinear interpolation.
+    private static (float Scale, float Bias) Tabulated(float roughness, float nv)
+    {
+        var table = Table.Value;
+        var x = Math.Clamp(roughness, 0f, 1f) * (TableSize - 1);
+        var nvNodeLow = LeastTabulatedNv;
+        var y = Math.Clamp(nv, nvNodeLow, 1f) * (TableSize - 1);
+        var i = Math.Min((int)x, TableSize - 2);
+        var j = Math.Min((int)y, TableSize - 2);
+        var (fx, fy) = (x - i, y - j);
+        // The first angle node sits at 0.005 and not at zero, so the first cell stretches from it.
+        if (j == 0) fy = (Math.Clamp(nv, nvNodeLow, 1f) - nvNodeLow) / (1f / (TableSize - 1) - nvNodeLow);
+        float Mix(Func<(float Scale, float Bias), float> pick) =>
+            float.Lerp(
+                float.Lerp(pick(table[i, j]), pick(table[i, j + 1]), fy),
+                float.Lerp(pick(table[i + 1, j]), pick(table[i + 1, j + 1]), fy),
+                fx);
+        return (Mix(t => t.Scale), Mix(t => t.Bias));
     }
 
     // A uint's bits in the reverse order, Van der Corput's radical inverse in base 2 times 2^32.

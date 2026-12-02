@@ -27,7 +27,7 @@ binds it by reading the values it gives into its own textures and materials.
 | `TextureCollection`, `TextureEntry` and `TextureKind` | A texture collection's manifest as `scripts/textures.py` writes it, each entry's albedo, normal, surface and a bark's depth as pictures beside the manifest, its size, means, leaf boxes and repeat in meters, and the material it stands for |
 | `MaterialMeans` | A material's mean color in linear light and its mean surface over what its opacity covers, read through `IMaterialFiles` from a level of 64 texels a side at most |
 | `IMaterialFiles` | The one thing the module asks of an engine, a file's bytes by its path |
-| `SurfaceResponse` | How a lit surface sends its light back, GGX's distribution, Smith's height-correlated visibility, Schlick's Fresnel, Lambert's and Burley's diffuse, the reflectance at normal incidence by the metallic, Karis's fit of the split sum and the split sum integrated, and the two forms a probe's ray takes a surface in, `SurfaceResponse.HitForm` |
+| `SurfaceResponse` | How a lit surface sends its light back, GGX's distribution, Smith's height-correlated visibility, Schlick's Fresnel, Lambert's and Burley's diffuse, the reflectance at normal incidence by the metallic, Karis's fit of the split sum and the split sum integrated, the share a white lobe keeps and the compensation that returns the rest, and the two forms a probe's ray takes a surface in, `SurfaceResponse.HitForm` |
 | `Prototypes` | The one table of prototype materials a level is blocked out with, seven parts of a level by name, their colors, the grid of a meter's cells with its lines and its `1m` mark, a prototype's picture tinted in linear light as a level editor shows it, and a prototype as a `MaterialDescription` |
 | `ColorSpace` | Whether a picture's red, green and blue are sRGB or linear, its alpha linear in either |
 | `Ktx2` | A KTX2 file's format, color space, size and levels, read from its bytes, the levels kept as they are |
@@ -143,6 +143,8 @@ A field of the scene's light that traces probes' rays reads a surface where a ra
 every dielectric at a reflectance of 0.04, for a field whose cells keep no reflectance of their own.
 `HitForm.SplitSum` reflects a lamp and the light from all around by the split sum's share at the
 material's reflectance, for a field whose cells keep it and a hit that needs no lobe.
+
+A single bounce lobe loses the light it masks, 8% of a white one head on at a roughness of a half and 69% at one, and `SurfaceResponse.EnergyCompensation` gives it back by Turquin's form, `DirectionalAlbedo` reading what the lobe keeps from the integrated split sum. `HitShares` takes it as `multipleScattering`, on where it is not given and off to read the single bounce.
 
 ## A material file
 

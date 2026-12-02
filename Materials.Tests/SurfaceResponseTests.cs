@@ -108,17 +108,18 @@ public class SurfaceResponseTests
     {
         // A gray of 0.5 that is not metal, fully rough and seen head on, so the share is 0.04 times
         // 0.4524 less 0.0024, 0.015696, in both forms, and a reflectance of 0.0144, as a perceptual
-        // 0.3 gives, lowers it to 0.004115 in the form that reads the material's.
+        // 0.3 gives, lowers it to 0.004115 in the form that reads the material's. The numbers are
+        // the single bounce's, read with the compensation off, which the energy tests hold apart.
         var paint = new Vector3(0.5f);
-        var lobe = SurfaceResponse.HitShares(SurfaceResponse.HitForm.Lobe, paint, 0f, 1f, 0.04f, 1f);
-        var split = SurfaceResponse.HitShares(SurfaceResponse.HitForm.SplitSum, paint, 0f, 1f, 0.04f, 1f);
+        var lobe = SurfaceResponse.HitShares(SurfaceResponse.HitForm.Lobe, paint, 0f, 1f, 0.04f, 1f, multipleScattering: false);
+        var split = SurfaceResponse.HitShares(SurfaceResponse.HitForm.SplitSum, paint, 0f, 1f, 0.04f, 1f, multipleScattering: false);
         Assert.Equal(0.015696f, lobe.Glossy.X, 1e-5f);
         Assert.Equal(0.492152f, lobe.Diffuse.X, 1e-5f);
         Assert.Equal(lobe.Glossy.X, split.Glossy.X, 1e-6f);
         Assert.Equal(lobe.Diffuse.X, split.Diffuse.X, 1e-6f);
 
         var low = Reflectance.FromPerceptual(0.3f);
-        Assert.Equal(0.015696f, SurfaceResponse.HitShares(SurfaceResponse.HitForm.Lobe, paint, 0f, 1f, low, 1f).Glossy.X, 1e-5f);
-        Assert.Equal(0.004115f, SurfaceResponse.HitShares(SurfaceResponse.HitForm.SplitSum, paint, 0f, 1f, low, 1f).Glossy.X, 1e-5f);
+        Assert.Equal(0.015696f, SurfaceResponse.HitShares(SurfaceResponse.HitForm.Lobe, paint, 0f, 1f, low, 1f, multipleScattering: false).Glossy.X, 1e-5f);
+        Assert.Equal(0.004115f, SurfaceResponse.HitShares(SurfaceResponse.HitForm.SplitSum, paint, 0f, 1f, low, 1f, multipleScattering: false).Glossy.X, 1e-5f);
     }
 }

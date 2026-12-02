@@ -61,6 +61,39 @@ taking it.
     types, the file part and the rows checked so far, and the walls Acoustics' tests name come as
     rows in a later commit here, their sources sent by Acoustics' session with the figures.
 
+6. **The response keeps its energy.** Chosen on 2026-12-02 from the session's read of the tree
+    against the README. Nothing tests the response's energy, and a rough metal loses some at
+    roughness near one; a white furnace integral over the sphere per lobe reads the loss at each
+    roughness, and where it passes a few percent a multiple-scattering compensation of the published
+    kind is added and read against the same integral, the spheres capture retaken. One commit.
+
+7. **The mip chains in linear light.** Chosen on 2026-12-02 from the session's read of the tree
+    against the README. The chains are a box filter on stored values, so an sRGB picture is averaged
+    encoded, a normal map's levels are not renormalized and no roughness carries the normal variance
+    the levels lose; each is mended and read against a supersampled render of a normal-mapped
+    textured sphere at distance, in the spheres' form. One commit.
+
+8. **The other lobes.** Chosen on 2026-12-02 from the session's read of the tree against the README.
+    The response stops at one specular lobe and a diffuse; clearcoat, sheen, anisotropy, specular
+    and volume come one at a time as the glTF extensions define them, each read against the
+    extension's formulas and a CPU integral of the lobe as the split sum is, the import reading each
+    extension, the spheres capture gaining a row per lobe. One commit a lobe, clearcoat first.
+
+9. **The encoder's quality and formats.** Chosen on 2026-12-02 from the session's read of the tree
+    against the README. The writer is held to the script's bytes and not to a reference, and writes
+    BC7, BC5 and BC4 alone; a quality figure per mode against a decode of its output, then BC1 and
+    BC3 for opaque color at half the size and BC6H for HDR with a decoder added first, each read by
+    its figure. One commit a format.
+
+10. **Measured materials as fits.** Chosen on 2026-12-02 from the session's read of the tree against
+    the README. No fitted rows exist, no measured metal set and no published roughness values, and
+    the sound table holds six rows; each row taken from a published table named in its comment, read
+    in a lit capture against the spheres, the sound rows as Acoustics finds them. One commit.
+
+    Acoustics' item 11 needs a loss factor per material for a struck body's decay; the sound rows
+    gain it from a published table, each row's source in its comment, and Acoustics carries a table
+    of its own until this lands.
+
 ## Verdicts
 
 None yet.
@@ -111,6 +144,34 @@ None yet.
     Folders and project file names stay.
 
 ## Replies
+
+The response's energy in the commit carrying this line, item 6. A white furnace read per lobe, by
+quadrature over the hemisphere against the importance sampled integral. Lambert keeps exactly what
+it is given. The specular lobe at a Fresnel of one keeps 0.999 at a roughness of 0.2, 0.991 at 0.3,
+0.968 at 0.4, 0.916 at 0.5, 0.627 at 0.75 and 0.307 at one, head on, and the loss differs with the
+angle. Burley's term is not held to one either, 0.69 at a roughness of 0.1 and a cosine of a tenth,
+0.98 head on, and 1.38 at one slanted, which is left as it stands and read by a test, since a
+renormalized Burley changes what an engine's lights give. Karis's fit is no measure of the loss,
+its scale and bias summing to the same share at every angle by the way it is written, 0.45 at a
+roughness of one against the integral's 0.307. So `SurfaceResponse.DirectionalAlbedo` reads the
+share from a 33 by 33 table of `SplitSumIntegrated`, built on first use, which is within a percent
+of the integral between its nodes, and `SurfaceResponse.EnergyCompensation` is Turquin's
+`1 + f0 (1 / E - 1)` as Filament applies it, which brings a white surface back to one to the
+quadrature's error and a darker one part of the way, read against the same sum at five
+reflectances, three roughnesses and three angles. `HitShares` takes `multipleScattering`, on where
+it is not given, so the response keeps its energy and the rough metal reads as the furnace says; on,
+it reads the table for the share and multiplies the glossy by the compensation, and given as off it
+reads Karis's fit as the forms stood, for an engine to set against it. What the compensation adds
+to a white lobe is 1.09 at a roughness of 0.5, 1.59 at 0.75 and 3.25 at one, head on, and 1.11,
+1.18 and 1.32 at a cosine of a tenth, the loss there being smaller since the shadowing takes the
+light the angle would lose. A gold of reflectance 1.0, 0.77 and 0.34 takes 3.25, 2.74 and 1.77 at
+one head on, and a dielectric of 0.04 takes at most 1.09, so the red barely moves. The compensation
+was not read against Heitz's random walk through the microfacets, which would give the angle's shape
+and is not done here, only against the loss the lobe has. The spheres were retaken as a sheet with
+a title, the roughness across the top, a label to each row of before and after, dielectric and
+metal, and under the columns the loss and the factor, `2026-12-02-item-6-spheres.webp`. The strict
+build is clean with 182 tests passing (`dotnet test Materials.Tests`), the furnace tests written
+after the code.
 
 The wall rows of item 5 in the commit carrying this line, `PublishedReduction` and `ReductionRow`,
 two walls whose figures the Acoustics module's session sent with their sources: a gypsum board stud

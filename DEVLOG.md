@@ -6,10 +6,31 @@ under `.github/assets/readings` as WebP files named by their day, each on the da
 the notes written beside them as Markdown files named the same way. A line under Done names the item
 of .github/REVIEW.md or .github/REVIEW-ARCHIVE.md and the commit that closed it.
 
+## 2026-12-02
+
+![](.github/assets/readings/2026-12-02-item-6-spheres.webp)
+Two rows of seven spheres in each half, a dielectric in red and a metal in gold, roughness 0.08 on
+the left to 1 on the right, lit by one light and a sky, drawn with the same view and exposure, as
+the response drew them before with a single bounce in the upper half and with the lobe's energy
+given back in the lower, the highlight and the light from all around both multiplied by
+SurfaceResponse.EnergyCompensation and the light from all around read from the integrated split sum.
+Under the columns stand the share a white lobe loses head on, 0% at a roughness of 0.08, 11.6% at
+0.54, 50.9% at 0.85 and 69.3% at 1, and the factor the compensation gives it, 1.00, 1.13, 2.04 and
+3.25. The red dielectric barely moves, its reflectance 0.04, and the gold grows brighter and warmer
+as it grows rough, by 1.8 on a scale of 255 at a roughness of 0.08 and 28.5 at one, taken over the
+whole picture of the sphere.
+
+Commits that day
+
+- `e1b276f` The specular lobe's lost energy is read by a furnace test and given back by a
+  compensation an engine may switch on, and the rough spheres are retaken.
+
 ## 2026-11-30
 
 Commits that day
 
+- `8657bed` The library holds the sound reduction index of a gypsum stud wall and a concrete block
+  wall as two published measurements give it.
 - `2594663` A material can carry sound and body numbers, read and written with its file.
 
 ## 2026-11-22
