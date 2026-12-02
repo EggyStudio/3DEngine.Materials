@@ -84,6 +84,21 @@ public sealed record MaterialDescription
     /// </summary>
     public float ClearcoatRoughness { get; init; }
 
+    /// <summary>
+    /// The color of the sheen on the surface's fibers in linear numbers from zero to one, black
+    /// for none, as glTF's <c>KHR_materials_sheen</c> names it.
+    /// </summary>
+    /// <remarks>
+    /// The sheen is a lobe that is brightest toward a grazing angle, which cloth and velvet show,
+    /// laid over the base, so what the base keeps falls by the sheen's own albedo.
+    /// </remarks>
+    public Vector3 SheenColor { get; init; }
+
+    /// <summary>
+    /// The perceptual roughness of the sheen, from zero to one, its square the lobe's alpha.
+    /// </summary>
+    public float SheenRoughness { get; init; }
+
     /// <summary>How the opacity is read.</summary>
     public AlphaMode AlphaMode { get; init; } = AlphaMode.Opaque;
 
@@ -114,7 +129,8 @@ public sealed record MaterialDescription
         && Reflectance == other.Reflectance && Emissive == other.Emissive && EmissiveUnit == other.EmissiveUnit
         && NormalScale == other.NormalScale && OcclusionStrength == other.OcclusionStrength
         && DiffuseTransmission == other.DiffuseTransmission && Clearcoat == other.Clearcoat
-        && ClearcoatRoughness == other.ClearcoatRoughness && AlphaMode == other.AlphaMode
+        && ClearcoatRoughness == other.ClearcoatRoughness && SheenColor == other.SheenColor
+        && SheenRoughness == other.SheenRoughness && AlphaMode == other.AlphaMode
         && AlphaCutoff == other.AlphaCutoff && DoubleSided == other.DoubleSided && Pictures.SequenceEqual(other.Pictures)
         && Equals(Sound, other.Sound) && Equals(Body, other.Body);
 
@@ -136,6 +152,8 @@ public sealed record MaterialDescription
         hash.Add(DiffuseTransmission);
         hash.Add(Clearcoat);
         hash.Add(ClearcoatRoughness);
+        hash.Add(SheenColor);
+        hash.Add(SheenRoughness);
         hash.Add(AlphaMode);
         hash.Add(AlphaCutoff);
         hash.Add(DoubleSided);
@@ -178,6 +196,10 @@ public sealed record MaterialDescription
         Within(nameof(DiffuseTransmission), DiffuseTransmission, 0, 1);
         Within(nameof(Clearcoat), Clearcoat, 0, 1);
         Within(nameof(ClearcoatRoughness), ClearcoatRoughness, 0, 1);
+        Within("SheenColor.X", SheenColor.X, 0, 1);
+        Within("SheenColor.Y", SheenColor.Y, 0, 1);
+        Within("SheenColor.Z", SheenColor.Z, 0, 1);
+        Within(nameof(SheenRoughness), SheenRoughness, 0, 1);
         Within(nameof(AlphaCutoff), AlphaCutoff, 0, 1);
         if (!(Emissive.X >= 0 && Emissive.Y >= 0 && Emissive.Z >= 0 && float.IsFinite(Emissive.X + Emissive.Y + Emissive.Z)))
             problems.Add($"Emissive is {Emissive}, where a light of zero or more in each channel belongs.");

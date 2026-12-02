@@ -16,6 +16,8 @@ namespace Materials;
 /// alpha from <c>KHR_materials_diffuse_transmission</c>. <c>KHR_materials_clearcoat</c> gives the
 /// coat's factor and roughness and their textures' red and green, while its normal texture is not
 /// held, so a coat reads as smooth over the base's bumps and not over its own.
+/// <c>KHR_materials_sheen</c> gives the sheen's color and roughness, the color texture's red,
+/// green and blue and the roughness texture's alpha, which may be one image.
 /// </para>
 /// <para>
 /// A texture's image is a picture at its URI joined to the file's folder, unescaped. Two roles of
@@ -81,6 +83,8 @@ public static class MaterialImport
         var ior = Number(iorExtension, "ior", 1.5f, Where);
         var transmission = Extension(extensions, "KHR_materials_diffuse_transmission");
         var coat = Extension(extensions, "KHR_materials_clearcoat");
+        var sheen = Extension(extensions, "KHR_materials_sheen");
+        var sheenColor = Numbers(sheen, "sheenColorFactor", [0f, 0f, 0f], Where);
 
         var roles = new List<(string Path, PictureLayout Layout)>();
         void Take(JsonElement owner, string property, PictureLayout layout)
@@ -96,6 +100,8 @@ public static class MaterialImport
         Take(transmission, "diffuseTransmissionTexture", new PictureLayout(null, null, null, PictureRole.DiffuseTransmission));
         Take(coat, "clearcoatTexture", new PictureLayout(PictureRole.Clearcoat, null, null, null));
         Take(coat, "clearcoatRoughnessTexture", new PictureLayout(null, PictureRole.ClearcoatRoughness, null, null));
+        Take(sheen, "sheenColorTexture", new PictureLayout(PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenColor, null));
+        Take(sheen, "sheenRoughnessTexture", new PictureLayout(null, null, null, PictureRole.SheenRoughness));
 
         var alpha = material.TryGetProperty("alphaMode", out var mode) ? mode.GetString() : "OPAQUE";
         var description = new MaterialDescription
@@ -115,6 +121,8 @@ public static class MaterialImport
             DiffuseTransmission = Number(transmission, "diffuseTransmissionFactor", 0f, Where),
             Clearcoat = Number(coat, "clearcoatFactor", 0f, Where),
             ClearcoatRoughness = Number(coat, "clearcoatRoughnessFactor", 0f, Where),
+            SheenColor = new Vector3(sheenColor[0], sheenColor[1], sheenColor[2]),
+            SheenRoughness = Number(sheen, "sheenRoughnessFactor", 0f, Where),
             AlphaMode = alpha switch
             {
                 "OPAQUE" => AlphaMode.Opaque,

@@ -16,7 +16,10 @@ namespace Materials;
 /// <param name="DiffuseTransmission">The diffuse transmission's mean.</param>
 /// <param name="Clearcoat">The clear coat's mean, none where the material has no coat.</param>
 /// <param name="ClearcoatRoughness">The clear coat's perceptual roughness's mean.</param>
-public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f)
+/// <param name="SheenColor">The sheen color's mean in linear numbers, black where the material has
+/// no sheen.</param>
+/// <param name="SheenRoughness">The sheen's perceptual roughness's mean.</param>
+public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f, Vector3 SheenColor = default, float SheenRoughness = 0f)
 {
     /// <summary>
     /// The longest side of the level the means are read from, the first level of each picture that
@@ -87,9 +90,11 @@ public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float 
         }
         else covered = Weight(0.5f, 0.5f);
 
-        Vector3 color = new(material.BaseColor.X, material.BaseColor.Y, material.BaseColor.Z);
-        if (Read(PictureRole.BaseColor) is { } picture)
+        // A color role's mean in linear light times its factor, which is the factor alone where no
+        // picture holds the role.
+        Vector3 ColorMean(PictureRole role, Vector3 factor)
         {
+            if (Read(role) is not { } picture) return factor;
             Vector3 sum = Vector3.Zero;
             double weights = 0;
             foreach (var (x, y, w) in Texelwise(picture, Weight))
@@ -98,8 +103,10 @@ public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float 
                 weights += w;
             }
 
-            color *= sum / (float)weights;
+            return factor * (sum / (float)weights);
         }
+
+        var color = ColorMean(PictureRole.BaseColor, new Vector3(material.BaseColor.X, material.BaseColor.Y, material.BaseColor.Z));
 
         float Mean(PictureRole role, float factor)
         {
@@ -115,7 +122,7 @@ public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float 
         }
 
         var occlusion = 1f + material.OcclusionStrength * (Mean(PictureRole.Occlusion, 1f) - 1f);
-        return new MaterialMeans(color, covered, occlusion, Mean(PictureRole.Roughness, material.Roughness), Mean(PictureRole.Metallic, material.Metallic), Mean(PictureRole.DiffuseTransmission, material.DiffuseTransmission), Mean(PictureRole.Clearcoat, material.Clearcoat), Mean(PictureRole.ClearcoatRoughness, material.ClearcoatRoughness));
+        return new MaterialMeans(color, covered, occlusion, Mean(PictureRole.Roughness, material.Roughness), Mean(PictureRole.Metallic, material.Metallic), Mean(PictureRole.DiffuseTransmission, material.DiffuseTransmission), Mean(PictureRole.Clearcoat, material.Clearcoat), Mean(PictureRole.ClearcoatRoughness, material.ClearcoatRoughness), ColorMean(PictureRole.SheenColor, material.SheenColor), Mean(PictureRole.SheenRoughness, material.SheenRoughness));
     }
 
     // A picture's level to read, a KTX2 file's first that fits LongestSide, or the whole picture as

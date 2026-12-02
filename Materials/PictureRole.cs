@@ -4,9 +4,9 @@ namespace Materials;
 /// What a channel of a material's picture holds, in glTF 2.0's terms and its extensions'.
 /// </summary>
 /// <remarks>
-/// <see cref="BaseColor"/> and <see cref="Emissive"/> fill red, green and blue together and are
-/// sRGB. Every other role is one channel and linear, so a picture is sRGB where it holds a color
-/// and linear otherwise, its alpha linear in either.
+/// <see cref="BaseColor"/>, <see cref="Emissive"/> and <see cref="SheenColor"/> fill red, green and
+/// blue together and are sRGB. Every other role is one channel and linear, so a picture is sRGB
+/// where it holds a color and linear otherwise, its alpha linear in either.
 /// </remarks>
 public enum PictureRole
 {
@@ -73,4 +73,16 @@ public enum PictureRole
     /// The perceptual roughness of the clear coat, its square the coat's GGX alpha, linear.
     /// </summary>
     ClearcoatRoughness,
+
+    /// <summary>
+    /// The color of the sheen on the surface's fibers, as glTF's <c>KHR_materials_sheen</c> names
+    /// it, sRGB.
+    /// </summary>
+    SheenColor,
+
+    /// <summary>
+    /// The perceptual roughness of the sheen, its square the lobe's alpha, linear, which glTF
+    /// keeps in the alpha of the sheen color's picture or in a picture of its own.
+    /// </summary>
+    SheenRoughness,
 }

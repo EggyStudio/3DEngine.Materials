@@ -293,6 +293,105 @@ public static class SurfaceResponse
     }
 
     /// <summary>
+    /// Charlie's distribution of a sheen's fibers at the half way's cosine to the normal, which is
+    /// greatest toward a grazing half way where GGX's is greatest along the normal.
+    /// </summary>
+    /// <remarks>
+    /// <c>KHR_materials_sheen</c> gives it as <c>(2 + 1/alpha) sin(theta)^(1/alpha) / (2 pi)</c>.
+    /// Viewers that compute in half precision keep the sine's square from reaching zero, which
+    /// this does not, so the two agree to what that floor changes near the normal.
+    /// </remarks>
+    /// <param name="nh">The cosine between the normal and the half way.</param>
+    /// <param name="alpha">The alpha, a perceptual roughness squared.</param>
+    public static float SheenDistribution(float nh, float alpha)
+    {
+        var inverse = 1f / alpha;
+        var sin2 = MathF.Max(1f - nh * nh, 0f);
+        return (2f + inverse) * MathF.Pow(sin2, inverse * 0.5f) / (2f * MathF.PI);
+    }
+
+    /// <summary>
+    /// Neubelt and Pettineo's visibility for a sheen, one over four times what the two cosines
+    /// leave out of one, which has no roughness in it.
+    /// </summary>
+    /// <param name="nv">The cosine between the normal and the way to the eye.</param>
+    /// <param name="nl">The cosine between the normal and the way to the light.</param>
+    public static float SheenVisibility(float nv, float nl) =>
+        Math.Clamp(1f / (4f * (nl + nv - nl * nv)), 0f, 1f);
+
+    /// <summary>
+    /// The sheen's specular lobe of a lamp, Charlie's distribution times Neubelt's visibility,
+    /// with no Fresnel and no color, which the sheen's color carries.
+    /// </summary>
+    /// <param name="sheenRoughness">The sheen's perceptual roughness.</param>
+    /// <param name="nv">The cosine between the normal and the way to the eye.</param>
+    /// <param name="nl">The cosine between the normal and the way to the light.</param>
+    /// <param name="nh">The cosine between the normal and the half way.</param>
+    /// <param name="floor">The least roughness the response takes, as in
+    /// <see cref="Alpha"/>, which a sheen roughness of zero, glTF's default, needs since the
+    /// lobe has no width there.</param>
+    public static float SheenLobe(float sheenRoughness, float nv, float nl, float nh, float floor = LeastRoughnessFullPrecision) =>
+        SheenDistribution(nh, Alpha(sheenRoughness, floor)) * SheenVisibility(nv, nl);
+
+    /// <summary>
+    /// The share of the light from all around the sheen's lobe sends back to the eye with a color
+    /// of one, the lobe's cosine weighted integral, read from a 33 by 33 table of the lobe.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The sheen's color times this is what the sheen adds, and the base keeps one less the color's
+    /// largest channel times it, which <see cref="SheenScaling(Vector3, float, float)"/> gives, so
+    /// a sheen takes what it sends back from the base and never adds light. It is small at a
+    /// roughness near zero, where the lobe lies at the horizon, and rises toward a grazing eye.
+    /// </para>
+    /// <para>
+    /// The lobe is not normalized, and its integral passes one for an eye within a cosine of 0.05
+    /// of the horizon at a roughness under 0.3, to 1.8 at the table's corner, so the albedo is held
+    /// to one there, since a surface cannot send back more light than it is given. Everywhere else
+    /// it is the integral as it stands.
+    /// </para>
+    /// <para>
+    /// The table is summed by the midpoint rule over the light's polar angle and azimuth, since
+    /// the lobe is broad enough that no sampling is wanted, held at a roughness of 0.045 and over
+    /// and an angle of 0.005 and over, and read by bilinear interpolation.
+    /// </para>
+    /// </remarks>
+    /// <param name="sheenRoughness">The sheen's perceptual roughness.</param>
+    /// <param name="nv">The cosine between the normal and the way to the eye.</param>
+    public static float SheenAlbedo(float sheenRoughness, float nv)
+    {
+        var table = SheenTable.Value;
+        var (i, j, fx, fy) = Cell(sheenRoughness, nv);
+        return MathF.Min(1f, float.Lerp(
+            float.Lerp(table[i, j], table[i, j + 1], fy),
+            float.Lerp(table[i + 1, j], table[i + 1, j + 1], fy),
+            fx));
+    }
+
+    /// <summary>
+    /// The share the base keeps under a sheen, one less the sheen color's largest channel times the
+    /// sheen's albedo, as <c>KHR_materials_sheen</c> scales the base.
+    /// </summary>
+    /// <remarks>
+    /// The extension takes the smaller of the scaling at the eye's angle and at the light's, so
+    /// that the base does not brighten where the sheen's lobe is wide. For light from all around
+    /// the two meet at the eye's, which the overload without a light gives.
+    /// </remarks>
+    /// <param name="sheenColor">The sheen's color in linear numbers.</param>
+    /// <param name="sheenRoughness">The sheen's perceptual roughness.</param>
+    /// <param name="nv">The cosine between the normal and the way to the eye.</param>
+    /// <param name="nl">The cosine between the normal and the way to the light.</param>
+    public static float SheenScaling(Vector3 sheenColor, float sheenRoughness, float nv, float nl) =>
+        MathF.Min(SheenScaling(sheenColor, sheenRoughness, nv), SheenScaling(sheenColor, sheenRoughness, nl));
+
+    /// <summary>The share the base keeps under a sheen for light from all around.</summary>
+    /// <param name="sheenColor">The sheen's color in linear numbers.</param>
+    /// <param name="sheenRoughness">The sheen's perceptual roughness.</param>
+    /// <param name="nv">The cosine between the normal and the way to the eye.</param>
+    public static float SheenScaling(Vector3 sheenColor, float sheenRoughness, float nv) =>
+        1f - MathF.Max(sheenColor.X, MathF.Max(sheenColor.Y, sheenColor.Z)) * SheenAlbedo(sheenRoughness, nv);
+
+    /// <summary>
     /// The weights a probe's ray gives a surface it meets in a form, the diffuse color that takes
     /// the light from all around and the glossy share that takes the light along the mirror way.
     /// </summary>
@@ -316,9 +415,20 @@ public static class SurfaceResponse
     /// default. The coat multiplies both weights by what <see cref="ClearcoatShares"/> leaves the
     /// layers below and adds its own share to the glossy one, white.</param>
     /// <param name="clearcoatRoughness">The coat's perceptual roughness.</param>
-    public static (Vector3 Diffuse, Vector3 Glossy) HitShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f)
+    /// <param name="sheenColor">The color of a sheen over the base, black as given by default. The
+    /// sheen multiplies both weights by <see cref="SheenScaling(Vector3, float, float)"/> and adds
+    /// its color times <see cref="SheenAlbedo"/> to the glossy share, under the coat if there
+    /// is one.</param>
+    /// <param name="sheenRoughness">The sheen's perceptual roughness.</param>
+    public static (Vector3 Diffuse, Vector3 Glossy) HitShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f, Vector3 sheenColor = default, float sheenRoughness = 0f)
     {
         var (diffuse, glossy) = BaseShares(form, paint, metallic, roughness, reflectance, nv, multipleScattering);
+        if (sheenColor != Vector3.Zero)
+        {
+            var kept = SheenScaling(sheenColor, sheenRoughness, nv);
+            (diffuse, glossy) = (diffuse * kept, glossy * kept + sheenColor * SheenAlbedo(sheenRoughness, nv));
+        }
+
         if (clearcoat <= 0f) return (diffuse, glossy);
         var (below, coat) = ClearcoatShares(clearcoat, clearcoatRoughness, nv);
         return (diffuse * below, glossy * below + new Vector3(coat));
@@ -358,24 +468,66 @@ public static class SurfaceResponse
         return table;
     });
 
+    // The sheen lobe's albedo on the same grid, summed by the midpoint rule over the light's polar
+    // angle and its azimuth on one side of the eye's plane, which the other side repeats, built on
+    // first use.
+    private static readonly Lazy<float[,]> SheenTable = new(() =>
+    {
+        const int Polar = 96, Azimuth = 48;
+        var table = new float[TableSize, TableSize];
+        for (var i = 0; i < TableSize; i++)
+        for (var j = 0; j < TableSize; j++)
+        {
+            var roughness = MathF.Max(i / (float)(TableSize - 1), LeastRoughnessFullPrecision);
+            var nv = MathF.Max(j / (float)(TableSize - 1), LeastTabulatedNv);
+            var view = new Vector3(MathF.Sqrt(MathF.Max(0f, 1f - nv * nv)), 0f, nv);
+            double sum = 0;
+            for (var a = 0; a < Polar; a++)
+            {
+                var theta = (a + 0.5) * Math.PI / 2 / Polar;
+                var (sin, nl) = ((float)Math.Sin(theta), (float)Math.Cos(theta));
+                var ring = 0.0;
+                for (var b = 0; b < Azimuth; b++)
+                {
+                    var phi = (b + 0.5) * Math.PI / Azimuth;
+                    var half = Vector3.Normalize(new Vector3(sin * (float)Math.Cos(phi), sin * (float)Math.Sin(phi), nl) + view);
+                    ring += SheenLobe(roughness, nv, nl, half.Z);
+                }
+
+                sum += ring * nl * sin;
+            }
+
+            table[i, j] = (float)(2 * sum * (Math.PI / 2 / Polar) * (Math.PI / Azimuth));
+        }
+
+        return table;
+    });
+
     // The integrated split sum read from the table by bilinear interpolation.
     private static (float Scale, float Bias) Tabulated(float roughness, float nv)
     {
         var table = Table.Value;
-        var x = Math.Clamp(roughness, 0f, 1f) * (TableSize - 1);
-        var nvNodeLow = LeastTabulatedNv;
-        var y = Math.Clamp(nv, nvNodeLow, 1f) * (TableSize - 1);
-        var i = Math.Min((int)x, TableSize - 2);
-        var j = Math.Min((int)y, TableSize - 2);
-        var (fx, fy) = (x - i, y - j);
-        // The first angle node sits at 0.005 and not at zero, so the first cell stretches from it.
-        if (j == 0) fy = (Math.Clamp(nv, nvNodeLow, 1f) - nvNodeLow) / (1f / (TableSize - 1) - nvNodeLow);
+        var (i, j, fx, fy) = Cell(roughness, nv);
         float Mix(Func<(float Scale, float Bias), float> pick) =>
             float.Lerp(
                 float.Lerp(pick(table[i, j]), pick(table[i, j + 1]), fy),
                 float.Lerp(pick(table[i + 1, j]), pick(table[i + 1, j + 1]), fy),
                 fx);
         return (Mix(t => t.Scale), Mix(t => t.Bias));
+    }
+
+    // The cell of the 33 by 33 grid a roughness and an angle fall in and where in it, for the
+    // bilinear read of either table.
+    private static (int I, int J, float Fx, float Fy) Cell(float roughness, float nv)
+    {
+        var x = Math.Clamp(roughness, 0f, 1f) * (TableSize - 1);
+        var y = Math.Clamp(nv, LeastTabulatedNv, 1f) * (TableSize - 1);
+        var i = Math.Min((int)x, TableSize - 2);
+        var j = Math.Min((int)y, TableSize - 2);
+        var (fx, fy) = (x - i, y - j);
+        // The first angle node sits at 0.005 and not at zero, so the first cell stretches from it.
+        if (j == 0) fy = (Math.Clamp(nv, LeastTabulatedNv, 1f) - LeastTabulatedNv) / (1f / (TableSize - 1) - LeastTabulatedNv);
+        return (i, j, fx, fy);
     }
 
     // A uint's bits in the reverse order, Van der Corput's radical inverse in base 2 times 2^32.

@@ -49,7 +49,7 @@ public static class MaterialFile
     private static readonly string[] Fields =
     [
         "format", "baseColor", "metallic", "roughness", "reflectance", "emissive", "emissiveUnit", "normalScale",
-        "occlusionStrength", "diffuseTransmission", "clearcoat", "clearcoatRoughness", "alphaMode", "alphaCutoff", "doubleSided", "pictures", "sound", "body",
+        "occlusionStrength", "diffuseTransmission", "clearcoat", "clearcoatRoughness", "sheenColor", "sheenRoughness", "alphaMode", "alphaCutoff", "doubleSided", "pictures", "sound", "body",
     ];
 
     /// <summary>Reads a material from its file's text.</summary>
@@ -96,6 +96,8 @@ public static class MaterialFile
                 DiffuseTransmission = Number(root, "diffuseTransmission", defaults.DiffuseTransmission, path),
                 Clearcoat = Number(root, "clearcoat", defaults.Clearcoat, path),
                 ClearcoatRoughness = Number(root, "clearcoatRoughness", defaults.ClearcoatRoughness, path),
+                SheenColor = root.TryGetProperty("sheenColor", out var sheenColor) ? Vector3Of(sheenColor, path, "sheenColor") : defaults.SheenColor,
+                SheenRoughness = Number(root, "sheenRoughness", defaults.SheenRoughness, path),
                 AlphaMode = Word(root, "alphaMode", defaults.AlphaMode, path),
                 AlphaCutoff = Number(root, "alphaCutoff", defaults.AlphaCutoff, path),
                 DoubleSided = root.TryGetProperty("doubleSided", out var sides)
@@ -141,6 +143,8 @@ public static class MaterialFile
             writer.WriteNumber("diffuseTransmission", material.DiffuseTransmission);
             writer.WriteNumber("clearcoat", material.Clearcoat);
             writer.WriteNumber("clearcoatRoughness", material.ClearcoatRoughness);
+            Numbers(writer, "sheenColor", [material.SheenColor.X, material.SheenColor.Y, material.SheenColor.Z]);
+            writer.WriteNumber("sheenRoughness", material.SheenRoughness);
             writer.WriteString("alphaMode", Camel(material.AlphaMode.ToString()));
             writer.WriteNumber("alphaCutoff", material.AlphaCutoff);
             writer.WriteBoolean("doubleSided", material.DoubleSided);

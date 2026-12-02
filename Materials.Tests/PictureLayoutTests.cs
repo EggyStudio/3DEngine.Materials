@@ -16,10 +16,10 @@ public class PictureLayoutTests
     }
 
     [Fact]
-    public void Only_The_Two_Colors_Are_Read_In_Srgb()
+    public void Only_The_Three_Colors_Are_Read_In_Srgb()
     {
         foreach (var role in Enum.GetValues<PictureRole>())
-            Assert.Equal(role is PictureRole.BaseColor or PictureRole.Emissive ? ColorSpace.Srgb : ColorSpace.Linear, PictureLayout.ColorSpaceOf(role));
+            Assert.Equal(role is PictureRole.BaseColor or PictureRole.Emissive or PictureRole.SheenColor ? ColorSpace.Srgb : ColorSpace.Linear, PictureLayout.ColorSpaceOf(role));
     }
 
     [Fact]

@@ -16,9 +16,10 @@ public class MaterialImportTests
             { "uri": "../shared/normal.png" },
             { "uri": "data:image/png;base64,iVBORw0KGgo=" },
             { "uri": "textures/leaf.png" },
-            { "uri": "textures/coat.png" }
+            { "uri": "textures/coat.png" },
+            { "uri": "textures/cloth.png" }
           ],
-          "textures": [ { "source": 0 }, { "source": 1 }, { "source": 2 }, { "source": 3 }, { "source": 4 }, { "source": 5 } ],
+          "textures": [ { "source": 0 }, { "source": 1 }, { "source": 2 }, { "source": 3 }, { "source": 4 }, { "source": 5 }, { "source": 6 } ],
           "materials": [
             {
               "pbrMetallicRoughness": {
@@ -45,6 +46,12 @@ public class MaterialImportTests
                   "clearcoatRoughnessFactor": 0.2,
                   "clearcoatRoughnessTexture": { "index": 5 },
                   "clearcoatNormalTexture": { "index": 2 }
+                },
+                "KHR_materials_sheen": {
+                  "sheenColorFactor": [0.9, 0.5, 0.25],
+                  "sheenColorTexture": { "index": 6 },
+                  "sheenRoughnessFactor": 0.35,
+                  "sheenRoughnessTexture": { "index": 6 }
                 }
               }
             },
@@ -63,6 +70,7 @@ public class MaterialImportTests
         Assert.Equal((new Vector3(4f, 2f, 0f), EmissiveUnit.Unitless), (material.Emissive, material.EmissiveUnit));
         Assert.Equal((0.5f, 0.9f, 0.4f), (material.NormalScale, material.OcclusionStrength, material.DiffuseTransmission));
         Assert.Equal((0.8f, 0.2f), (material.Clearcoat, material.ClearcoatRoughness));
+        Assert.Equal((new Vector3(0.9f, 0.5f, 0.25f), 0.35f), (material.SheenColor, material.SheenRoughness));
         Assert.Equal((AlphaMode.Mask, 0.3f, true), (material.AlphaMode, material.AlphaCutoff, material.DoubleSided));
         Assert.Empty(material.Problems());
     }
@@ -80,6 +88,7 @@ public class MaterialImportTests
                 new MaterialPicture("models/shared/normal.png", PictureLayout.Normal),
                 new MaterialPicture("models/tree/textures/leaf.png", new PictureLayout(null, null, null, PictureRole.DiffuseTransmission)),
                 new MaterialPicture("models/tree/textures/coat.png", new PictureLayout(PictureRole.Clearcoat, PictureRole.ClearcoatRoughness, null, null)),
+                new MaterialPicture("models/tree/textures/cloth.png", new PictureLayout(PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenRoughness)),
             ],
             material.Pictures);
     }
@@ -93,6 +102,7 @@ public class MaterialImportTests
         Assert.Equal((Vector4.One, 1f, 1f, Reflectance.Dielectric, AlphaMode.Opaque), (material.BaseColor, material.Metallic, material.Roughness, material.Reflectance, material.AlphaMode));
         Assert.Empty(material.Pictures);
         Assert.Equal((0f, 0f), (material.Clearcoat, material.ClearcoatRoughness));
+        Assert.Equal((Vector3.Zero, 0f), (material.SheenColor, material.SheenRoughness));
     }
 
     [Fact]
@@ -107,6 +117,8 @@ public class MaterialImportTests
     [InlineData("""{"materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 3}}}]}""", "texture 3")]
     [InlineData("""{"materials": [{"pbrMetallicRoughness": {"metallicFactor": 2}}]}""", "Metallic is 2")]
     [InlineData("""{"materials": [{"extensions": {"KHR_materials_clearcoat": {"clearcoatFactor": 1.5}}}]}""", "Clearcoat is 1.5")]
+    [InlineData("""{"materials": [{"extensions": {"KHR_materials_sheen": {"sheenRoughnessFactor": 2}}}]}""", "SheenRoughness is 2")]
+    [InlineData("""{"materials": [{"extensions": {"KHR_materials_sheen": {"sheenColorFactor": [1, 1.5, 0]}}}]}""", "SheenColor.Y is 1.5")]
     [InlineData("""not json""", "is no JSON")]
     public void A_Broken_Material_Is_Refused_With_The_Reason(string json, string reason)
     {

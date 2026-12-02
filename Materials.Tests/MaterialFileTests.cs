@@ -50,6 +50,8 @@ public class MaterialFileTests
             DiffuseTransmission = 0.2f,
             Clearcoat = 0.7f,
             ClearcoatRoughness = 0.15f,
+            SheenColor = new Vector3(0.8f, 0.6f, 0.4f),
+            SheenRoughness = 0.55f,
             AlphaMode = AlphaMode.Blend,
             AlphaCutoff = 0.3f,
             DoubleSided = true,
@@ -59,6 +61,7 @@ public class MaterialFileTests
                 new MaterialPicture("set/surface.ktx2", PictureLayout.Surface),
                 new MaterialPicture("other/normal.ktx2", PictureLayout.Normal),
                 new MaterialPicture("set/depth.ktx2", new PictureLayout(null, PictureRole.Depth, null, null)),
+                new MaterialPicture("set/cloth.ktx2", new PictureLayout(PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenRoughness)),
             ],
         };
         var text = MaterialFile.Write(material, "set/leaf.material.json");

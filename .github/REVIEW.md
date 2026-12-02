@@ -145,6 +145,34 @@ None yet.
 
 ## Replies
 
+Item 8, sheen, in the commit carrying this line. `KHR_materials_sheen` is read as the extension
+defines it. `MaterialDescription` gains `SheenColor`, each channel zero to one and defaulting to
+black, and `SheenRoughness`, zero to one and defaulting to zero, with `PictureRole.SheenColor`, a
+color role that fills red, green and blue and makes its picture sRGB as the base color and the
+emissive do, and `PictureRole.SheenRoughness`, linear and in the alpha of the sheen color's picture
+where glTF keeps it, or in a picture of its own. The material file has `sheenColor` and
+`sheenRoughness`, the import reads the two factors and the two textures, and `MaterialMeans` carries
+both means as trailing defaulted parameters. The response is `SheenDistribution`, Charlie's
+`(2 + 1/α) sin^(1/α)(θ) / 2π` with α the roughness squared, `SheenVisibility`, Neubelt's
+`1 / (4(nl + nv - nl nv))`, `SheenLobe`, their product, `SheenAlbedo`, the lobe's cosine weighted
+integral over every light, and `SheenScaling`, one less the color's largest channel times the
+albedo, which the base keeps, the smaller of the two at the eye's angle and the light's for a lamp
+as the extension has it. The albedo is a 33 by 33 table on the grid of the split sum's, built by
+the midpoint rule over the half plane doubled, 96 polar steps by 48 azimuthal, and read bilinearly.
+`HitShares` takes the color and the roughness as two more trailing defaulted parameters, scales the
+base's shares by the albedo's complement, adds the color times the albedo to the glossy one, and
+then lets the coat lie over both. Each is read against the extension's formulas by hand, the
+distribution and the visibility at points worked out, and the albedo by an independent quadrature of
+1500 polar by 720 azimuthal steps at roughnesses 0.3, 0.6 and 1 and angles of cosine 0.9, 0.4 and
+0.1, each within 0.01 of the table's. The lobe is not normalized and its integral passes one for an
+eye within a cosine of 0.05 of the horizon at a roughness under 0.3, to 1.8 at the table's corner,
+so the albedo is held to one there and the remarks and a test say so. A white diffuse base and a
+white metal under a full sheen, with or without a coat, keep at most 1.01 of the light across the
+grid of both forms. The sheet is `2026-12-02-item-8-sheen.webp`, a dark blue and a dark red
+dielectric of roughness 0.7 each bare and under a sheen of roughness 0.1 to 1, a thin bright rim
+toward the light at the low roughnesses that widens and softens over the whole sphere as the
+roughness rises. The strict build is clean with 219 tests passing (`dotnet test Materials.Tests`).
+
 Item 8, clearcoat, in the commit carrying this line. `KHR_materials_clearcoat` is read as the
 extension defines it. `MaterialDescription` gains `Clearcoat` and `ClearcoatRoughness`, both zero to
 one and defaulting to zero, with `PictureRole.Clearcoat` and `ClearcoatRoughness` for the red of the
