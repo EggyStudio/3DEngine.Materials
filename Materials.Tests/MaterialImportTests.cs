@@ -18,9 +18,11 @@ public class MaterialImportTests
             { "uri": "textures/leaf.png" },
             { "uri": "textures/coat.png" },
             { "uri": "textures/cloth.png" },
-            { "uri": "textures/brushed.png" }
+            { "uri": "textures/brushed.png" },
+            { "uri": "textures/gloss.png" },
+            { "uri": "textures/tint.png" }
           ],
-          "textures": [ { "source": 0 }, { "source": 1 }, { "source": 2 }, { "source": 3 }, { "source": 4 }, { "source": 5 }, { "source": 6 }, { "source": 7 } ],
+          "textures": [ { "source": 0 }, { "source": 1 }, { "source": 2 }, { "source": 3 }, { "source": 4 }, { "source": 5 }, { "source": 6 }, { "source": 7 }, { "source": 8 }, { "source": 9 } ],
           "materials": [
             {
               "pbrMetallicRoughness": {
@@ -58,6 +60,12 @@ public class MaterialImportTests
                   "anisotropyStrength": 0.6,
                   "anisotropyRotation": 0.5,
                   "anisotropyTexture": { "index": 7 }
+                },
+                "KHR_materials_specular": {
+                  "specularFactor": 0.5,
+                  "specularTexture": { "index": 8 },
+                  "specularColorFactor": [1.5, 1, 0.5],
+                  "specularColorTexture": { "index": 9 }
                 }
               }
             },
@@ -78,6 +86,7 @@ public class MaterialImportTests
         Assert.Equal((0.8f, 0.2f), (material.Clearcoat, material.ClearcoatRoughness));
         Assert.Equal((new Vector3(0.9f, 0.5f, 0.25f), 0.35f), (material.SheenColor, material.SheenRoughness));
         Assert.Equal((0.6f, 0.5f), (material.AnisotropyStrength, material.AnisotropyRotation));
+        Assert.Equal((0.5f, new Vector3(1.5f, 1f, 0.5f)), (material.SpecularStrength, material.SpecularColor));
         Assert.Equal((AlphaMode.Mask, 0.3f, true), (material.AlphaMode, material.AlphaCutoff, material.DoubleSided));
         Assert.Empty(material.Problems());
     }
@@ -96,6 +105,8 @@ public class MaterialImportTests
                 new MaterialPicture("models/tree/textures/leaf.png", new PictureLayout(null, null, null, PictureRole.DiffuseTransmission)),
                 new MaterialPicture("models/tree/textures/coat.png", new PictureLayout(PictureRole.Clearcoat, PictureRole.ClearcoatRoughness, null, null)),
                 new MaterialPicture("models/tree/textures/cloth.png", new PictureLayout(PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenRoughness)),
+                new MaterialPicture("models/tree/textures/gloss.png", new PictureLayout(null, null, null, PictureRole.SpecularStrength)),
+                new MaterialPicture("models/tree/textures/tint.png", new PictureLayout(PictureRole.SpecularColor, PictureRole.SpecularColor, PictureRole.SpecularColor, null)),
                 new MaterialPicture("models/tree/textures/brushed.png", new PictureLayout(PictureRole.AnisotropyX, PictureRole.AnisotropyY, PictureRole.AnisotropyStrength, null)),
             ],
             material.Pictures);
@@ -112,6 +123,7 @@ public class MaterialImportTests
         Assert.Equal((0f, 0f), (material.Clearcoat, material.ClearcoatRoughness));
         Assert.Equal((Vector3.Zero, 0f), (material.SheenColor, material.SheenRoughness));
         Assert.Equal((0f, 0f), (material.AnisotropyStrength, material.AnisotropyRotation));
+        Assert.Equal((1f, Vector3.One), (material.SpecularStrength, material.SpecularColor));
     }
 
     [Fact]
@@ -129,6 +141,8 @@ public class MaterialImportTests
     [InlineData("""{"materials": [{"extensions": {"KHR_materials_sheen": {"sheenRoughnessFactor": 2}}}]}""", "SheenRoughness is 2")]
     [InlineData("""{"materials": [{"extensions": {"KHR_materials_sheen": {"sheenColorFactor": [1, 1.5, 0]}}}]}""", "SheenColor.Y is 1.5")]
     [InlineData("""{"materials": [{"extensions": {"KHR_materials_anisotropy": {"anisotropyStrength": 2}}}]}""", "AnisotropyStrength is 2")]
+    [InlineData("""{"materials": [{"extensions": {"KHR_materials_specular": {"specularFactor": -0.1}}}]}""", "SpecularStrength is -0.1")]
+    [InlineData("""{"materials": [{"extensions": {"KHR_materials_specular": {"specularColorFactor": [1, -1, 0]}}}]}""", "SpecularColor.Y is -1")]
     [InlineData("""not json""", "is no JSON")]
     public void A_Broken_Material_Is_Refused_With_The_Reason(string json, string reason)
     {

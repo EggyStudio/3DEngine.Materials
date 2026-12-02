@@ -4,9 +4,10 @@ namespace Materials;
 /// What a channel of a material's picture holds, in glTF 2.0's terms and its extensions'.
 /// </summary>
 /// <remarks>
-/// <see cref="BaseColor"/>, <see cref="Emissive"/> and <see cref="SheenColor"/> fill red, green and
-/// blue together and are sRGB. Every other role is one channel and linear, so a picture is sRGB
-/// where it holds a color and linear otherwise, its alpha linear in either.
+/// <see cref="BaseColor"/>, <see cref="Emissive"/>, <see cref="SheenColor"/> and
+/// <see cref="SpecularColor"/> fill red, green and blue together and are sRGB. Every other role is
+/// one channel and linear, so a picture is sRGB where it holds a color and linear otherwise, its
+/// alpha linear in either.
 /// </remarks>
 public enum PictureRole
 {
@@ -102,4 +103,17 @@ public enum PictureRole
     /// anisotropy picture, linear.
     /// </summary>
     AnisotropyStrength,
+
+    /// <summary>
+    /// How strong the dielectric's specular reflection is, one for the full reflectance and zero
+    /// for none, as glTF's <c>KHR_materials_specular</c> keeps it in the alpha of its picture,
+    /// linear.
+    /// </summary>
+    SpecularStrength,
+
+    /// <summary>
+    /// The color the dielectric's reflectance at normal incidence is multiplied by, as glTF's
+    /// <c>KHR_materials_specular</c> names it, sRGB.
+    /// </summary>
+    SpecularColor,
 }

@@ -47,6 +47,12 @@ the tangent running round the sphere's vertical axis above and turned a quarter 
 a round spot at none that stretches into a band along the brushing as the strength rises, and across
 it in the second row.
 
+![](.github/assets/readings/2026-12-02-item-8-specular.webp)
+A teal dielectric of roughness 0.3 in two rows of seven, the specular strength 0, 0.25, 0.5, 1, 1.5,
+2 and 3 above with a white color, so the highlight is absent at none and grows with the strength,
+and the specular color white, red, amber, green, sky, blue and gray below at a strength of one, so
+the highlight takes each color's tint.
+
 ## 2026-11-22
 
 ![](.github/assets/readings/2026-11-22-item-4-spheres.webp)

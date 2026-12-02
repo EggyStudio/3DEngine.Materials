@@ -21,7 +21,9 @@ namespace Materials;
 /// <param name="SheenRoughness">The sheen's perceptual roughness's mean.</param>
 /// <param name="AnisotropyStrength">The anisotropy strength's mean, which is no mean of the
 /// direction, since directions of opposite ways average to none.</param>
-public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f, Vector3 SheenColor = default, float SheenRoughness = 0f, float AnisotropyStrength = 0f)
+/// <param name="SpecularStrength">The specular strength's mean, one for a material that gives no
+/// strength. The specular color's mean is not carried.</param>
+public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f, Vector3 SheenColor = default, float SheenRoughness = 0f, float AnisotropyStrength = 0f, float SpecularStrength = 1f)
 {
     /// <summary>
     /// The longest side of the level the means are read from, the first level of each picture that
@@ -124,7 +126,7 @@ public readonly record struct MaterialMeans(Vector3 Color, float Opacity, float 
         }
 
         var occlusion = 1f + material.OcclusionStrength * (Mean(PictureRole.Occlusion, 1f) - 1f);
-        return new MaterialMeans(color, covered, occlusion, Mean(PictureRole.Roughness, material.Roughness), Mean(PictureRole.Metallic, material.Metallic), Mean(PictureRole.DiffuseTransmission, material.DiffuseTransmission), Mean(PictureRole.Clearcoat, material.Clearcoat), Mean(PictureRole.ClearcoatRoughness, material.ClearcoatRoughness), ColorMean(PictureRole.SheenColor, material.SheenColor), Mean(PictureRole.SheenRoughness, material.SheenRoughness), Mean(PictureRole.AnisotropyStrength, material.AnisotropyStrength));
+        return new MaterialMeans(color, covered, occlusion, Mean(PictureRole.Roughness, material.Roughness), Mean(PictureRole.Metallic, material.Metallic), Mean(PictureRole.DiffuseTransmission, material.DiffuseTransmission), Mean(PictureRole.Clearcoat, material.Clearcoat), Mean(PictureRole.ClearcoatRoughness, material.ClearcoatRoughness), ColorMean(PictureRole.SheenColor, material.SheenColor), Mean(PictureRole.SheenRoughness, material.SheenRoughness), Mean(PictureRole.AnisotropyStrength, material.AnisotropyStrength), Mean(PictureRole.SpecularStrength, material.SpecularStrength));
     }
 
     // A picture's level to read, a KTX2 file's first that fits LongestSide, or the whole picture as

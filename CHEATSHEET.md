@@ -28,6 +28,8 @@ SheenRoughness = 14,                                     // The perceptual rough
 AnisotropyX = 15,                                        // The anisotropy direction's X, along the tangent, from zero for -1 to one for +1, as glTF's KHR_materials_anisotropy keeps it in the red of its picture, linear
 AnisotropyY = 16,                                        // The anisotropy direction's Y, along the bitangent, from zero for -1 to one for +1, linear
 AnisotropyStrength = 17,                                 // How anisotropic the surface is, one for the most, which glTF keeps in the blue of the anisotropy picture, linear
+SpecularStrength = 18,                                   // How strong the dielectric's specular reflection is, one for the full reflectance and zero for none, as glTF's KHR_materials_specular keeps it in the alpha of its picture, linear
+SpecularColor = 19,                                      // The color the dielectric's reflectance at normal incidence is multiplied by, as glTF's KHR_materials_specular names it, sRGB
 
 record PictureLayout                                     // What each of a picture's four channels holds, red, green, blue and alpha, nothing where one holds nothing, and the color space it is read in
 PictureLayout(PictureRole? r, PictureRole? g, PictureRole? b, PictureRole? a);  // A layout of the four channels' roles
@@ -68,6 +70,8 @@ float Clearcoat { get; init; }                           // How much of a clear 
 float ClearcoatRoughness { get; init; }                  // The perceptual roughness of the clear coat, from zero to one, its square the coat's GGX alpha
 Vector3 SheenColor { get; init; }                        // The color of the sheen on the surface's fibers in linear numbers from zero to one, black for none, as glTF's KHR_materials_sheen names it
 float SheenRoughness { get; init; }                      // The perceptual roughness of the sheen, from zero to one, its square the lobe's alpha
+float SpecularStrength { get; init; }                    // How strong the dielectric's specular reflection is, one for the full reflectance as Reflectance gives it and zero for none, as glTF's KHR_materials_specular names it
+Vector3 SpecularColor { get; init; }                     // The color the dielectric's reflectance at normal incidence is multiplied by, white for none, in linear numbers
 float AnisotropyStrength { get; init; }                  // How anisotropic the surface's highlight is, from zero for round to one for the most stretched, as glTF's KHR_materials_anisotropy names it
 float AnisotropyRotation { get; init; }                  // The angle in radians, counter-clockwise from the tangent toward the bitangent, that the direction of the stretch is turned by, which the anisotropy picture's own direction is read with when there is one
 AlphaMode AlphaMode { get; init; }                       // How the opacity is read
@@ -191,7 +195,7 @@ Grass = 3,                                               // A card of grass blad
 
 record struct MaterialMeans                              // A material's means over its surface, which a far card, a picture of many surfaces at once, or a field of the scene's light is painted with where the pictures themselves are too fine to read
 int LongestSide = 64;                                    // The longest side of the level the means are read from, the first level of each picture that fits it, so a picture's cost is a few thousand texels whatever its size
-MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f, Vector3 SheenColor = default, float SheenRoughness = 0f, float AnisotropyStrength = 0f);
+MaterialMeans(Vector3 Color, float Opacity, float Occlusion, float Roughness, float Metallic, float DiffuseTransmission, float Clearcoat = 0f, float ClearcoatRoughness = 0f, Vector3 SheenColor = default, float SheenRoughness = 0f, float AnisotropyStrength = 0f, float SpecularStrength = 1f);
 Vector3 Color { get; init; }                             // The base color's mean in linear numbers, over the texels the opacity covers
 float Opacity { get; init; }                             // The share of the surface the opacity covers, one for an opaque material
 float Occlusion { get; init; }                           // The occlusion's mean as the material applies it, one for none
@@ -203,6 +207,7 @@ float ClearcoatRoughness { get; init; }                  // The clear coat's per
 Vector3 SheenColor { get; init; }                        // The sheen color's mean in linear numbers, black where the material has no sheen
 float SheenRoughness { get; init; }                      // The sheen's perceptual roughness's mean
 float AnisotropyStrength { get; init; }                  // The anisotropy strength's mean, which is no mean of the direction, since directions of opposite ways average to none
+float SpecularStrength { get; init; }                    // The specular strength's mean, one for a material that gives no strength
 MaterialMeans Of(MaterialDescription material, IMaterialFiles files);  // The means of a material, its pictures read through the engine's files
 
 interface IMaterialFiles                                 // The engine's files, by the paths a material's pictures name, the one thing the module asks of an engine
@@ -221,6 +226,9 @@ Vector3 Fresnel(Vector3 f0, float f90, float vh);        // Schlick's Fresnel fo
 float Lambert();                                         // Lambert's diffuse term, one over pi
 float Burley(float alpha, float nv, float nl, float lh);  // Burley's diffuse term, which darkens a smooth surface's edges and lightens a rough one's
 Vector3 F0(Vector3 baseColor, float metallic, float reflectance);  // The reflectance at normal incidence of a surface, the dielectric's reflectance moved toward the base color by how metal it is
+Vector3 DielectricF0(float reflectance, Vector3 specularColor, float specular);  // A dielectric's reflectance at normal incidence as KHR_materials_specular gives it, the reflectance times the specular color held to one in each channel, times the strength
+Vector3 F0(Vector3 baseColor, float metallic, float reflectance, Vector3 specularColor, float specular);  // The reflectance at normal incidence of a surface under KHR_materials_specular, the dielectric's moved toward the base color by how metal it is, which the specular does not reach
+float F90(float metallic, float specular);               // The reflectance at a grazing angle of a surface under KHR_materials_specular, the specular strength for a dielectric and one for a metal, mixed by how metal it is
 (float Scale, float Bias) SplitSum(float roughness, float nv);  // Karis's fit of the split sum, the scale on a reflectance and the bias added to it that give the share of the light from all around a surface reflects toward the eye
 (float Scale, float Bias) SplitSumIntegrated(float roughness, float nv, int samples = 1024);  // The split sum integrated by importance sampling GGX, the scale and the bias of SplitSum without a fit, for a table an engine samples
 float DirectionalAlbedo(float roughness, float nv);      // The share of the light a white specular lobe, its Fresnel held at one, sends back to the eye, the part of the light it is given that the lobe keeps
@@ -240,7 +248,7 @@ float AnisotropicDistribution(Vector3 half, float alphaAlong, float alphaAcross)
 float AnisotropicVisibility(Vector3 eye, Vector3 light, float alphaAlong, float alphaAcross);  // Smith's height-correlated visibility for the anisotropic lobe, G over 4 nl nv, with the vectors in the surface's frame
 float AnisotropicLobe(float roughness, float strength, Vector3 eye, Vector3 light, float floor = 0f);  // The anisotropic specular lobe of a lamp, the distribution times the visibility with no Fresnel, in the surface's frame
 float AnisotropicRoughness(float roughness, float strength);  // The perceptual roughness of the isotropic lobe that stands for an anisotropic one where only the eye's angle is known, as light from all around is read
-(Vector3 Diffuse, Vector3 Glossy) HitShares(SurfaceResponse.HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f, Vector3 sheenColor = default, float sheenRoughness = 0f, float anisotropy = 0f);  // The weights a probe's ray gives a surface it meets in a form, the diffuse color that takes the light from all around and the glossy share that takes the light along the mirror way
+(Vector3 Diffuse, Vector3 Glossy) HitShares(SurfaceResponse.HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f, Vector3 sheenColor = default, float sheenRoughness = 0f, float anisotropy = 0f, float specular = 1f, Vector3? specularColor = null);  // The weights a probe's ray gives a surface it meets in a form, the diffuse color that takes the light from all around and the glossy share that takes the light along the mirror way
 
 class Prototypes                                         // The prototype materials a level is blocked out with, a grid of a meter's cells tinted by a color for each part of a level, so a reader tells what each surface is for before it has textures of its own
 float Roughness = 0.85f;                                 // The roughness of every prototype

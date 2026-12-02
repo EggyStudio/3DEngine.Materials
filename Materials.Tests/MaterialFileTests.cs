@@ -54,6 +54,8 @@ public class MaterialFileTests
             SheenRoughness = 0.55f,
             AnisotropyStrength = 0.6f,
             AnisotropyRotation = 0.5f,
+            SpecularStrength = 0.4f,
+            SpecularColor = new Vector3(1.5f, 1f, 0.25f),
             AlphaMode = AlphaMode.Blend,
             AlphaCutoff = 0.3f,
             DoubleSided = true,
@@ -65,6 +67,7 @@ public class MaterialFileTests
                 new MaterialPicture("set/depth.ktx2", new PictureLayout(null, PictureRole.Depth, null, null)),
                 new MaterialPicture("set/cloth.ktx2", new PictureLayout(PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenRoughness)),
                 new MaterialPicture("set/brushed.ktx2", new PictureLayout(PictureRole.AnisotropyX, PictureRole.AnisotropyY, PictureRole.AnisotropyStrength, null)),
+                new MaterialPicture("set/gloss.ktx2", new PictureLayout(PictureRole.SpecularColor, PictureRole.SpecularColor, PictureRole.SpecularColor, PictureRole.SpecularStrength)),
             ],
         };
         var text = MaterialFile.Write(material, "set/leaf.material.json");

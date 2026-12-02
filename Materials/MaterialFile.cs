@@ -50,7 +50,7 @@ public static class MaterialFile
     [
         "format", "baseColor", "metallic", "roughness", "reflectance", "emissive", "emissiveUnit", "normalScale",
         "occlusionStrength", "diffuseTransmission", "clearcoat", "clearcoatRoughness", "sheenColor", "sheenRoughness",
-        "anisotropyStrength", "anisotropyRotation", "alphaMode", "alphaCutoff", "doubleSided", "pictures", "sound", "body",
+        "specularStrength", "specularColor", "anisotropyStrength", "anisotropyRotation", "alphaMode", "alphaCutoff", "doubleSided", "pictures", "sound", "body",
     ];
 
     /// <summary>Reads a material from its file's text.</summary>
@@ -99,6 +99,8 @@ public static class MaterialFile
                 ClearcoatRoughness = Number(root, "clearcoatRoughness", defaults.ClearcoatRoughness, path),
                 SheenColor = root.TryGetProperty("sheenColor", out var sheenColor) ? Vector3Of(sheenColor, path, "sheenColor") : defaults.SheenColor,
                 SheenRoughness = Number(root, "sheenRoughness", defaults.SheenRoughness, path),
+                SpecularStrength = Number(root, "specularStrength", defaults.SpecularStrength, path),
+                SpecularColor = root.TryGetProperty("specularColor", out var specularColor) ? Vector3Of(specularColor, path, "specularColor") : defaults.SpecularColor,
                 AnisotropyStrength = Number(root, "anisotropyStrength", defaults.AnisotropyStrength, path),
                 AnisotropyRotation = Number(root, "anisotropyRotation", defaults.AnisotropyRotation, path),
                 AlphaMode = Word(root, "alphaMode", defaults.AlphaMode, path),
@@ -148,6 +150,8 @@ public static class MaterialFile
             writer.WriteNumber("clearcoatRoughness", material.ClearcoatRoughness);
             Numbers(writer, "sheenColor", [material.SheenColor.X, material.SheenColor.Y, material.SheenColor.Z]);
             writer.WriteNumber("sheenRoughness", material.SheenRoughness);
+            writer.WriteNumber("specularStrength", material.SpecularStrength);
+            Numbers(writer, "specularColor", [material.SpecularColor.X, material.SpecularColor.Y, material.SpecularColor.Z]);
             writer.WriteNumber("anisotropyStrength", material.AnisotropyStrength);
             writer.WriteNumber("anisotropyRotation", material.AnisotropyRotation);
             writer.WriteString("alphaMode", Camel(material.AlphaMode.ToString()));

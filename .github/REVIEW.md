@@ -145,6 +145,39 @@ None yet.
 
 ## Replies
 
+Item 8, specular, in the commit carrying this line. `KHR_materials_specular` is read as the
+extension defines it. `MaterialDescription` gains `SpecularStrength`, defaulting to one, and
+`SpecularColor`, defaulting to white, with no upper bound on either since the extension states none
+and a value over one is how a material takes a stronger or tinted highlight than its index of
+refraction gives, and `Problems` refuses a value under zero. `PictureRole` gains `SpecularStrength`,
+linear, which glTF keeps in the alpha of the specular picture, and `SpecularColor`, sRGB, in its
+red, green and blue, so the layout rule that a color fills the three together and takes a
+one-channel role in alpha holds without a new rule. The material file has both, the import reads
+both factors and both textures, and `MaterialMeans` carries the strength's mean alone, since
+nothing the module gives reads a mean of the color. The response is `DielectricF0`, the reflectance
+times the color held to one in each channel and then times the strength, the clamp before the
+multiply as the extension has it, `F0` with the two arguments more, which leaves a metal as it was,
+and `F90`, the strength for a dielectric and one for a metal, mixed by the metallic. Each is read
+against the extension's formula at points worked by hand, a color of 40 and one of 400 on a
+strength of 2 both giving 2, which a clamp after the multiply would not, a strength of one with a
+white color giving the reflectance that was, a metal untouched, and `HitShares` at a strength of
+zero giving a dielectric no highlight and all its paint as diffuse. The split sum is linear in the
+reflectance at normal incidence and at a grazing angle, so the glossy share is f0 times the scale
+plus f90 times the bias, and a quadrature of the lobe with Schlick's Fresnel between the two, at
+four points of roughness, eye cosine, f0 and f90 with f90 from 0 to 2, meets it within 0.01. Three
+choices are mine and are disputable. First, `HitForm.Lobe` sets the specular aside as it does the
+reflectance and keeps the dielectric at 0.04, since that form is for a ray whose hit is a probe's
+and the strength and color are a material's own. Second, the diffuse stays the module's weight per
+channel, the paint times one minus the glossy share, where the extension weighs it by one minus the
+largest channel of the Fresnel, so a tinted color takes diffuse from the channels it reflects
+least and not from the one it reflects most, and a white color gives the two alike. Third, the
+energy compensation is applied at the mixed reflectance at normal incidence, so a strength under
+one lowers the light it returns with the highlight and a strength over one raises it. The sheet is
+`2026-12-02-item-8-specular.webp`, a teal dielectric of roughness 0.3 at strengths 0 to 3 above,
+the highlight absent at none and growing with the strength, and below it at a strength of one the
+colors white, red, amber, green, sky, blue and gray, the highlight taking each tint. The strict
+build is clean with 259 tests passing (`dotnet test Materials.Tests`).
+
 Item 8, anisotropy, in the commit carrying this line. `KHR_materials_anisotropy` is read as the
 extension defines it. `MaterialDescription` gains `AnisotropyStrength`, zero to one and defaulting
 to zero, and `AnisotropyRotation` in radians, with `PictureRole.AnisotropyX`, `AnisotropyY` and

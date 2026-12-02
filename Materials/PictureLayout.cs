@@ -6,11 +6,12 @@ namespace Materials;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A color, <see cref="PictureRole.BaseColor"/>, <see cref="PictureRole.Emissive"/> or
-/// <see cref="PictureRole.SheenColor"/>, fills red, green and blue together and makes the picture
-/// sRGB, with any one-channel role in alpha, which is linear in an sRGB picture as well. Every
-/// other role is one channel, named once at most, and the normal's X and Y stand together, with
-/// its Z beside them or rebuilt. A layout holds one role at least.
+/// A color, <see cref="PictureRole.BaseColor"/>, <see cref="PictureRole.Emissive"/>,
+/// <see cref="PictureRole.SheenColor"/> or <see cref="PictureRole.SpecularColor"/>, fills red,
+/// green and blue together and makes the picture sRGB, with any one-channel role in alpha, which
+/// is linear in an sRGB picture as well. Every other role is one channel, named once at most, and
+/// the normal's X and Y stand together, with its Z beside them or rebuilt. A layout holds one
+/// role at least.
 /// </para>
 /// <para>
 /// The layouts the static members give are the ones both texture collections write and glTF binds,
@@ -100,7 +101,7 @@ public sealed record PictureLayout
     /// <param name="role">The role.</param>
     public static ColorSpace ColorSpaceOf(PictureRole role) => IsColor(role) ? ColorSpace.Srgb : ColorSpace.Linear;
 
-    private static bool IsColor(PictureRole? role) => role is PictureRole.BaseColor or PictureRole.Emissive or PictureRole.SheenColor;
+    private static bool IsColor(PictureRole? role) => role is PictureRole.BaseColor or PictureRole.Emissive or PictureRole.SheenColor or PictureRole.SpecularColor;
 
     // The first rule the channels break, or nothing.
     private static string? Problem(PictureRole?[] channels)

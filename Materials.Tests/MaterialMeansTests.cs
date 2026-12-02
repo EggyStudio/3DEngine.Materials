@@ -130,6 +130,21 @@ public class MaterialMeansTests
     }
 
     [Fact]
+    public void The_Specular_Strength_Is_Averaged_As_Its_Alpha_Times_Its_Factor()
+    {
+        // The strength in alpha at 128 of 255 under a factor of 2, which may pass one. The color
+        // beside it has no mean carried.
+        var picture = Picture(2, 2, (x, y) => [255, 255, 255, 128]);
+        var material = new MaterialDescription
+        {
+            SpecularStrength = 2f,
+            Pictures = [new MaterialPicture("g.ktx2", new PictureLayout(PictureRole.SpecularColor, PictureRole.SpecularColor, PictureRole.SpecularColor, PictureRole.SpecularStrength))],
+        };
+        var means = MaterialMeans.Of(material, new Files(new() { ["g.ktx2"] = picture }));
+        Assert.Equal(2f * 128 / 255f, means.SpecularStrength, 1e-4f);
+    }
+
+    [Fact]
     public void A_Picture_Neither_The_Module_Nor_The_Engine_Reads_Is_Refused_With_Its_Path()
     {
         var material = new MaterialDescription { Pictures = [new MaterialPicture("a.webp", PictureLayout.Color)] };

@@ -18,6 +18,9 @@ namespace Materials;
 /// held, so a coat reads as smooth over the base's bumps and not over its own.
 /// <c>KHR_materials_sheen</c> gives the sheen's color and roughness, the color texture's red,
 /// green and blue and the roughness texture's alpha, which may be one image.
+/// <c>KHR_materials_anisotropy</c> gives the strength and the rotation and the direction texture's
+/// red, green and blue. <c>KHR_materials_specular</c> gives the strength and the color, the
+/// strength texture's alpha and the color texture's red, green and blue, which may be one image.
 /// </para>
 /// <para>
 /// A texture's image is a picture at its URI joined to the file's folder, unescaped. Two roles of
@@ -85,6 +88,8 @@ public static class MaterialImport
         var coat = Extension(extensions, "KHR_materials_clearcoat");
         var sheen = Extension(extensions, "KHR_materials_sheen");
         var anisotropy = Extension(extensions, "KHR_materials_anisotropy");
+        var specular = Extension(extensions, "KHR_materials_specular");
+        var specularColor = Numbers(specular, "specularColorFactor", [1f, 1f, 1f], Where);
         var sheenColor = Numbers(sheen, "sheenColorFactor", [0f, 0f, 0f], Where);
 
         var roles = new List<(string Path, PictureLayout Layout)>();
@@ -103,6 +108,8 @@ public static class MaterialImport
         Take(coat, "clearcoatRoughnessTexture", new PictureLayout(null, PictureRole.ClearcoatRoughness, null, null));
         Take(sheen, "sheenColorTexture", new PictureLayout(PictureRole.SheenColor, PictureRole.SheenColor, PictureRole.SheenColor, null));
         Take(sheen, "sheenRoughnessTexture", new PictureLayout(null, null, null, PictureRole.SheenRoughness));
+        Take(specular, "specularTexture", new PictureLayout(null, null, null, PictureRole.SpecularStrength));
+        Take(specular, "specularColorTexture", new PictureLayout(PictureRole.SpecularColor, PictureRole.SpecularColor, PictureRole.SpecularColor, null));
         Take(anisotropy, "anisotropyTexture", new PictureLayout(PictureRole.AnisotropyX, PictureRole.AnisotropyY, PictureRole.AnisotropyStrength, null));
 
         var alpha = material.TryGetProperty("alphaMode", out var mode) ? mode.GetString() : "OPAQUE";
@@ -125,6 +132,8 @@ public static class MaterialImport
             ClearcoatRoughness = Number(coat, "clearcoatRoughnessFactor", 0f, Where),
             SheenColor = new Vector3(sheenColor[0], sheenColor[1], sheenColor[2]),
             SheenRoughness = Number(sheen, "sheenRoughnessFactor", 0f, Where),
+            SpecularStrength = Number(specular, "specularFactor", 1f, Where),
+            SpecularColor = new Vector3(specularColor[0], specularColor[1], specularColor[2]),
             AnisotropyStrength = Number(anisotropy, "anisotropyStrength", 0f, Where),
             AnisotropyRotation = Number(anisotropy, "anisotropyRotation", 0f, Where),
             AlphaMode = alpha switch

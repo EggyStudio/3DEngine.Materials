@@ -100,6 +100,27 @@ public sealed record MaterialDescription
     public float SheenRoughness { get; init; }
 
     /// <summary>
+    /// How strong the dielectric's specular reflection is, one for the full reflectance as
+    /// <see cref="Reflectance"/> gives it and zero for none, as glTF's
+    /// <c>KHR_materials_specular</c> names it.
+    /// </summary>
+    /// <remarks>
+    /// The extension fixes no upper bound, and a strength over one raises the reflectance at a
+    /// grazing angle over one's worth of light. The metal is not affected.
+    /// </remarks>
+    public float SpecularStrength { get; init; } = 1f;
+
+    /// <summary>
+    /// The color the dielectric's reflectance at normal incidence is multiplied by, white for
+    /// none, in linear numbers.
+    /// </summary>
+    /// <remarks>
+    /// The extension allows a channel over one, which the product with the reflectance is held to
+    /// one after. The metal is not affected.
+    /// </remarks>
+    public Vector3 SpecularColor { get; init; } = Vector3.One;
+
+    /// <summary>
     /// How anisotropic the surface's highlight is, from zero for round to one for the most
     /// stretched, as glTF's <c>KHR_materials_anisotropy</c> names it.
     /// </summary>
@@ -148,7 +169,8 @@ public sealed record MaterialDescription
         && NormalScale == other.NormalScale && OcclusionStrength == other.OcclusionStrength
         && DiffuseTransmission == other.DiffuseTransmission && Clearcoat == other.Clearcoat
         && ClearcoatRoughness == other.ClearcoatRoughness && SheenColor == other.SheenColor
-        && SheenRoughness == other.SheenRoughness && AnisotropyStrength == other.AnisotropyStrength
+        && SheenRoughness == other.SheenRoughness && SpecularStrength == other.SpecularStrength
+        && SpecularColor == other.SpecularColor && AnisotropyStrength == other.AnisotropyStrength
         && AnisotropyRotation == other.AnisotropyRotation && AlphaMode == other.AlphaMode
         && AlphaCutoff == other.AlphaCutoff && DoubleSided == other.DoubleSided && Pictures.SequenceEqual(other.Pictures)
         && Equals(Sound, other.Sound) && Equals(Body, other.Body);
@@ -173,6 +195,8 @@ public sealed record MaterialDescription
         hash.Add(ClearcoatRoughness);
         hash.Add(SheenColor);
         hash.Add(SheenRoughness);
+        hash.Add(SpecularStrength);
+        hash.Add(SpecularColor);
         hash.Add(AnisotropyStrength);
         hash.Add(AnisotropyRotation);
         hash.Add(AlphaMode);
@@ -221,6 +245,10 @@ public sealed record MaterialDescription
         Within("SheenColor.Y", SheenColor.Y, 0, 1);
         Within("SheenColor.Z", SheenColor.Z, 0, 1);
         Within(nameof(SheenRoughness), SheenRoughness, 0, 1);
+        Within(nameof(SpecularStrength), SpecularStrength, 0, float.MaxValue);
+        Within("SpecularColor.X", SpecularColor.X, 0, float.MaxValue);
+        Within("SpecularColor.Y", SpecularColor.Y, 0, float.MaxValue);
+        Within("SpecularColor.Z", SpecularColor.Z, 0, float.MaxValue);
         Within(nameof(AnisotropyStrength), AnisotropyStrength, 0, 1);
         if (!float.IsFinite(AnisotropyRotation)) problems.Add($"AnisotropyRotation is {AnisotropyRotation}, where a finite number belongs.");
         Within(nameof(AlphaCutoff), AlphaCutoff, 0, 1);

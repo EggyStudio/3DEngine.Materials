@@ -127,6 +127,48 @@ public static class SurfaceResponse
         Vector3.Lerp(new Vector3(reflectance), baseColor, metallic);
 
     /// <summary>
+    /// A dielectric's reflectance at normal incidence as <c>KHR_materials_specular</c> gives it,
+    /// the reflectance times the specular color held to one in each channel, times the strength.
+    /// </summary>
+    /// <remarks>
+    /// The extension holds the product to one before the strength multiplies it, so a color over
+    /// one cannot reflect more than all the light and a strength under one lowers the reflectance
+    /// from there. The strength is also the reflectance at a grazing angle, <see cref="F90"/>.
+    /// </remarks>
+    /// <param name="reflectance">The dielectric's reflectance at normal incidence, from the index
+    /// of refraction.</param>
+    /// <param name="specularColor">The specular color in linear numbers, white for none.</param>
+    /// <param name="specular">The specular strength, one for none.</param>
+    public static Vector3 DielectricF0(float reflectance, Vector3 specularColor, float specular) =>
+        Vector3.Min(new Vector3(reflectance) * specularColor, Vector3.One) * specular;
+
+    /// <summary>
+    /// The reflectance at normal incidence of a surface under <c>KHR_materials_specular</c>, the
+    /// dielectric's moved toward the base color by how metal it is, which the specular does not
+    /// reach.
+    /// </summary>
+    /// <param name="baseColor">The base color in linear numbers.</param>
+    /// <param name="metallic">How metal the surface is.</param>
+    /// <param name="reflectance">The dielectric's reflectance at normal incidence.</param>
+    /// <param name="specularColor">The specular color in linear numbers, white for none.</param>
+    /// <param name="specular">The specular strength, one for none.</param>
+    public static Vector3 F0(Vector3 baseColor, float metallic, float reflectance, Vector3 specularColor, float specular) =>
+        Vector3.Lerp(DielectricF0(reflectance, specularColor, specular), baseColor, metallic);
+
+    /// <summary>
+    /// The reflectance at a grazing angle of a surface under <c>KHR_materials_specular</c>, the
+    /// specular strength for a dielectric and one for a metal, mixed by how metal it is.
+    /// </summary>
+    /// <remarks>
+    /// It is the <c>f90</c> of <see cref="Fresnel(Vector3, float, float)"/> beside the
+    /// four-parameter <see cref="F0(Vector3, float, float, Vector3, float)"/>, and the weight the
+    /// split sum's bias takes in place of one.
+    /// </remarks>
+    /// <param name="metallic">How metal the surface is.</param>
+    /// <param name="specular">The specular strength, one for none.</param>
+    public static float F90(float metallic, float specular) => specular + (1f - specular) * metallic;
+
+    /// <summary>
     /// Karis's fit of the split sum, the scale on a reflectance and the bias added to it that give
     /// the share of the light from all around a surface reflects toward the eye.
     /// </summary>
@@ -557,9 +599,15 @@ public static class SurfaceResponse
     /// <param name="anisotropy">How anisotropic the base's lobe is, none as given by default. The
     /// base's shares are read at <see cref="AnisotropicRoughness"/>, since light from all around
     /// has no direction along the surface to stretch the lobe by.</param>
-    public static (Vector3 Diffuse, Vector3 Glossy) HitShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f, Vector3 sheenColor = default, float sheenRoughness = 0f, float anisotropy = 0f)
+    /// <param name="specular">The specular strength, one as given by default. It lowers the
+    /// dielectric's reflectance at normal incidence and at a grazing angle as <see cref="F90"/>
+    /// and the four-parameter <c>F0</c> give them, and <see cref="HitForm.Lobe"/> sets it aside
+    /// with the reflectance.</param>
+    /// <param name="specularColor">The specular color in linear numbers, white as given by
+    /// default.</param>
+    public static (Vector3 Diffuse, Vector3 Glossy) HitShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering = true, float clearcoat = 0f, float clearcoatRoughness = 0f, Vector3 sheenColor = default, float sheenRoughness = 0f, float anisotropy = 0f, float specular = 1f, Vector3? specularColor = null)
     {
-        var (diffuse, glossy) = BaseShares(form, paint, metallic, anisotropy > 0f ? AnisotropicRoughness(roughness, anisotropy) : roughness, reflectance, nv, multipleScattering);
+        var (diffuse, glossy) = BaseShares(form, paint, metallic, anisotropy > 0f ? AnisotropicRoughness(roughness, anisotropy) : roughness, reflectance, nv, multipleScattering, specular, specularColor ?? Vector3.One);
         if (sheenColor != Vector3.Zero)
         {
             var kept = SheenScaling(sheenColor, sheenRoughness, nv);
@@ -571,7 +619,7 @@ public static class SurfaceResponse
         return (diffuse * below, glossy * below + new Vector3(coat));
     }
 
-    private static (Vector3 Diffuse, Vector3 Glossy) BaseShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering)
+    private static (Vector3 Diffuse, Vector3 Glossy) BaseShares(HitForm form, Vector3 paint, float metallic, float roughness, float reflectance, float nv, bool multipleScattering, float specular, Vector3 specularColor)
     {
         var (scale, bias) = multipleScattering ? Tabulated(roughness, nv) : SplitSum(roughness, nv);
         if (form == HitForm.Lobe)
@@ -583,8 +631,8 @@ public static class SurfaceResponse
             return (paint * (1 - metallic) * (Vector3.One - share), share);
         }
 
-        var f0Material = F0(paint, metallic, reflectance);
-        var glossy = f0Material * scale + new Vector3(bias);
+        var f0Material = F0(paint, metallic, reflectance, specularColor, specular);
+        var glossy = f0Material * scale + new Vector3(bias * F90(metallic, specular));
         if (multipleScattering) glossy *= EnergyCompensation(f0Material, roughness, nv);
         return (paint * (1 - metallic) * Vector3.Clamp(Vector3.One - glossy, Vector3.Zero, Vector3.One), glossy);
     }
